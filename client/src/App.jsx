@@ -61,7 +61,7 @@ function Shell() {
       </div>
     </div>
     <nav className="tabs" aria-label={t('more')}>{nav.slice(0, 4).map(link)}<button type="button" aria-pressed={nav.slice(4).some(n => n[0] === loc.pathname)} onClick={() => setMore(true)}><Menu size={20} aria-hidden="true" /><span>{t('more')}</span></button></nav>
-    {more && <Modal title={t('more')} onClose={() => setMore(false)}>{groups.map(([g, items]) => { const rest = items.filter(n => !nav.slice(0, 4).includes(n)); return !!rest.length && <div key={g} className="moregroup"><h3>{t('g_' + g)}</h3><div className="moregrid">{rest.map(link)}</div></div> })}</Modal>}
+    {more && <Modal tray title={t('more')} onClose={() => setMore(false)}><div className="moregrid">{nav.slice(4).map(link)}</div></Modal>}
     {wait && <Waiting onClose={() => setWait(false)} />}{jump && <Jump nav={nav} onClose={() => setJump(false)} />}
   </div>
 }

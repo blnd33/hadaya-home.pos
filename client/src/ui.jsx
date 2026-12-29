@@ -11,14 +11,14 @@ export const Btn = ({ kind = '', icon: I, children, busy, disabled, ...p }) => <
 export const IconBtn = ({ icon: I, label, ...p }) => <button type="button" className="iconbtn" aria-label={label} title={label} {...p}><I size={20} /></button>
 
 /** `side` opens as a sheet along the edge, for details of something in a list. */
-export function Modal({ title, onClose, children, foot, wide, side }) {
+export function Modal({ title, onClose, children, foot, wide, side, tray }) {
   const { t } = useApp(), ref = useRef(), id = useId()
   useEffect(() => {
     const d = ref.current; d.showModal()
     d.querySelector('[data-first]')?.focus()
     return () => d.close()
   }, [])
-  return <dialog ref={ref} className={side ? 'sheet' : wide ? 'wide' : ''} onClick={e => { if (side && e.target === ref.current) onClose() }} aria-labelledby={id} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }}>
+  return <dialog ref={ref} className={side ? 'sheet' : tray ? 'tray' : wide ? 'wide' : ''} onClick={e => { if ((side || tray) && e.target === ref.current) onClose() }} aria-labelledby={id} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }}>
     <header><h2 id={id}>{title}</h2><IconBtn icon={X} label={t('close')} onClick={onClose} /></header>
     <div className="body">{children}</div>
     {foot && <footer>{foot}</footer>}
