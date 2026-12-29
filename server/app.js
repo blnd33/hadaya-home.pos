@@ -37,12 +37,14 @@ export function createApp(db, env = process.env) {
   const own = req => req.can('sales.all') ? null : req.user.id
   const rid = req => int(req.params.id, 'id', { min: 1 })
 
-  api.get('/status', send(() => auth.status()))
+  api.get('/status', send(req => auth.status(req)))
   api.post('/setup', send((req, res) => auth.setup(req, res)))
   api.post('/login', send((req, res) => auth.login(req, res)))
+  api.post('/login/pin', send((req, res) => auth.loginPin(req, res)))
   api.post('/logout', send((req, res) => auth.logout(req, res)))
   api.get('/me', any, send(async req => req.user))
   api.put('/me/password', any, send(req => auth.changePassword(req)))
+  api.put('/me/pin', any, send((req, res) => auth.changePin(req, res)))
   api.get('/users', need('users.view'), send(req => auth.listUsers({ sales: req.can('sales.all') })))
   api.post('/users', need('users.add'), send(req => auth.saveUser(req.user, null, req.body)))
   api.put('/users/:id', need('users.edit'), send(req => auth.saveUser(req.user, rid(req), req.body)))
@@ -130,8 +132,8 @@ export function createApp(db, env = process.env) {
   api.get('/sales/:id', need('sales.view'), send(req => getSale(db, rid(req), { showCost: req.can('products.cost'), own: own(req) })))
   api.post('/sales/:id/refund', need('sales.refund'), send(req => refundSale(db, req.user, rid(req), req.body)))
   api.get('/shifts/current', need('drawer.view'), send(req => currentShift(db, req.user)))
-  api.post('/shifts/open', need('drawer.view'), send(req => startShift(db, req.user, req.body)))
-  api.post('/shifts/close', need('drawer.view'), send(req => closeShift(db, req.user, req.body)))
+  api.post('/shifts/open', need('drawer.view'), send(async req => { await auth.drawerPin(req); return startShift(db, req.user, req.body) }))
+  api.post('/shifts/close', need('drawer.view'), send(async req => { await auth.drawerPin(req); return closeShift(db, req.user, req.body) }))
   api.get('/shifts', need('drawer.all'), send(() => listShifts(db)))
 
   // Stock and money out

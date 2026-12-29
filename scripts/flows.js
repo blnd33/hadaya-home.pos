@@ -1,6 +1,6 @@
 // Clicks through the main jobs in a real browser on the PRACTICE server: product, drawer, sale, refund, delivery, new cashier and permissions.
 import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 const [url, user, pass] = process.argv.slice(2), dir = mkdtempSync(path.join(os.tmpdir(), 'hh-'))
@@ -43,11 +43,17 @@ await js(`await fill('Cash you counted','${exp + 250}');await click('Close drawe
 is('closing shows the difference', await js(`return document.querySelector('.due strong').innerText`), 'Extra 250')
 const phone = '0770 ' + Date.now().toString().slice(-7)
 const cu = 'c' + Date.now().toString().slice(-6)
-await go('/users'); await js(`await click('Add user');await fill('Name','Cashier');await fill('Username','${cu}');await fill('Password','practice-only-2');await click('Stock keeper');await click('Cashier');const on=w=>[...document.querySelectorAll('.perm')].find(x=>x.innerText.startsWith(w)).querySelector('input').click();on('Refund items');await new Promise(r=>setTimeout(r,100));const exp=[...document.querySelectorAll('.permrow')].find(x=>x.innerText.startsWith('Expenses')).querySelector('input');if(exp.checked)exp.click();await new Promise(r=>setTimeout(r,100));await click('Save')`); await nap(500)
+await go('/users'); await js(`await click('Add user');await fill('Name','Cashier');await fill('Username','${cu}');await fill('Password','2');await fill('PIN (optional)','2468');await click('Stock keeper');await click('Cashier');const on=w=>[...document.querySelectorAll('.perm')].find(x=>x.innerText.startsWith(w)).querySelector('input').click();on('Refund items');await new Promise(r=>setTimeout(r,100));const exp=[...document.querySelectorAll('.permrow')].find(x=>x.innerText.startsWith('Expenses')).querySelector('input');if(exp.checked)exp.click();await new Promise(r=>setTimeout(r,100));await click('Save')`); await nap(500)
 is('person saved with changed permissions', await js(`const u=(await fetch('/api/users').then(r=>r.json())).find(u=>u.username==='${cu}');return u&&[u.role,u.custom,u.perms.includes('sales.refund'),u.perms.some(p=>p.startsWith('expenses'))]`), ['cashier', true, true, false])
 await go('/settings'); await js(`await fill('Phone','${phone}');await click('Save')`); await nap(400)
 is('shop details saved', await js(`return (await fetch('/api/catalog').then(r=>r.json())).settings.phone`), phone)
-await js(`await fetch('/api/logout',{method:'POST'});await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'${cu}',password:'practice-only-2'})})`)
+await js(`await fetch('/api/logout',{method:'POST'});await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'${cu}',password:'2'})});await fetch('/api/logout',{method:'POST'})`)
+const shot = async name => process.argv[5] && writeFileSync(path.join(process.argv[5], name + '.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+const keys = pin => js(`for(const k of '${pin}'){await click(k)}await click('Confirm')`)
+await go('/'); await shot('pin-door'); await keys('1111'); await nap(600); is('a wrong PIN is refused', await js(`return (await fetch('/api/me')).status`), 401)
+await keys('2468'); await nap(900); is('a PIN signs in', await js(`return (await fetch('/api/me').then(r=>r.json())).username`), cu)
+await go('/drawer'); await js(`await fill('Starting cash','5000');await click('Open drawer')`); await nap(300); await shot('pin-drawer'); await keys('2468'); await nap(700)
+is('the drawer opens with the PIN', await js(`return (await fetch('/api/shifts/current').then(r=>r.json()))?.opening`), 5000)
 await go('/'); is('cashier sees only allowed pages', await js(`return [...document.querySelectorAll('.sidelinks a')].map(a=>a.innerText.trim())`), ['Sell', 'Sales', 'Drawer', 'Customers', 'Settings'])
 await go('/users'); is('a blocked page sends the cashier to selling', await js(`return location.pathname`), '/sell')
 is('the server refuses it too', await js(`return [(await fetch('/api/users')).status,(await fetch('/api/reports?from=2026-01-01&to=2026-01-02')).status,(await fetch('/api/expenses?from=2026-01-01&to=2026-01-02')).status]`), [403, 403, 403])

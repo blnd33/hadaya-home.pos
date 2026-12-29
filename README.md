@@ -26,6 +26,11 @@ Needs Node.js 20.19+ and a MySQL or MariaDB database, served over **https** (pho
 Set `NODE_ENV=production`, `HOST=127.0.0.1`, `PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, a long private `SETUP_CODE`, and either `DB_SOCKET` (MySQL 8 on the same machine) or `DB_HOST` and `DB_PORT`. Create the empty database first. Build: `npm run build`. Start: `node server/index.js`.
 The tables and products are created on the first start. The setup code is asked once, for the owner account.
 
+## Passwords and PINs
+- A password can be anything. A PIN (4 to 6 digits) is optional: set your own from the menu under your name, or a staff member's in Users.
+- A PIN works only on devices where that person has signed in with their password. Five wrong PINs there, and the password is needed again.
+- People with a PIN are asked for it when opening or closing the drawer, unless that is switched off for them.
+
 ## Printers
 - In Settings, choose 80 or 58 mm receipts and type the sticker size in millimetres (it starts at 50 × 30). Print a test sticker, and use the two "Move" boxes if it is off-centre.
 - In the printer's own Windows settings, set the same paper size, and in the print window set margins to None and scale to 100%.

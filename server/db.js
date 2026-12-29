@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { importProducts } from './excel.js'
 import { ROLES } from '../shared/permissions.js'
 
-/** Brings a database from the first version up to date. Safe to run every time. */
+/** Brings a database from an earlier version up to date. Safe to run every time. */
 async function upgrade(db) {
   const cols = (await db.q('SHOW COLUMNS FROM users')).map(c => c.Field)
+  if (!cols.includes('pin_hash')) await db.q('ALTER TABLE users ADD COLUMN pin_hash VARCHAR(100) NULL')
+  if (!cols.includes('pin_drawer')) await db.q('ALTER TABLE users ADD COLUMN pin_drawer TINYINT NOT NULL DEFAULT 1')
   if (cols.includes('perms')) return
   await db.q('ALTER TABLE users MODIFY role VARCHAR(20) NOT NULL')
   if (!cols.includes('max_discount')) await db.q('ALTER TABLE users ADD COLUMN max_discount INT NOT NULL DEFAULT 0')

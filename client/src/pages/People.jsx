@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { UserPlus, LayoutDashboard, ShoppingBag, ReceiptText, Wallet, Users, Package, Boxes, Truck, Banknote, ChartColumn, ShieldCheck, Settings as Cog, Check, Minus, ArrowRight, RotateCcw } from 'lucide-react'
 import { useApp, useLoad, money } from '../store.jsx'
-import { Page, Panel, Btn, Field, Text, Num, Seg, Loading, Avatar, Empty } from '../ui.jsx'
+import { Page, Panel, Btn, Field, Text, Num, Seg, Loading, Avatar, Empty, PinInput, Check as Tick } from '../ui.jsx'
 import { post, put } from '../api.js'
 import { PAGES, ROLES, ALL, SENSITIVE, cleanPerms, makeCan } from '../../../shared/permissions.js'
 
@@ -9,7 +9,7 @@ const ICONS = { dashboard: LayoutDashboard, sell: ShoppingBag, sales: ReceiptTex
 const CORE = ['view', 'add', 'edit', 'delete'], GROUPS = ['daily', 'goods', 'money', 'system']
 /** A job's permissions, as far as the person giving them has them. */
 const preset = (role, by, can) => ({ role, perms: cleanPerms(ROLES[role].perms).filter(x => by.role === 'admin' || can(x)), max_discount: Math.min(ROLES[role].max_discount, by.max_discount) })
-const fresh = (by, can) => ({ name: '', username: '', password: '', active: 1, ...preset('cashier', by, can) })
+const fresh = (by, can) => ({ name: '', username: '', password: '', active: 1, has_pin: false, pin_drawer: true, ...preset('cashier', by, can) })
 
 export default function People() {
   const { t, can, user } = useApp(), l = useLoad('/users', { keep: true }), [tab, setTab] = useState('people'), [pick, setPick] = useState(null), [dirty, setDirty] = useState(false)
@@ -24,13 +24,13 @@ export default function People() {
 }
 
 function Editor({ start, onSaved, onBack, setDirty }) {
-  const { t, user, can, fail, say, when, refresh } = useApp(), isNew = !start.id, [f, setF] = useState({ ...start, password: '' }), [busy, setBusy] = useState(false)
+  const { t, user, can, fail, say, when, refresh } = useApp(), isNew = !start.id, [f, setF] = useState({ ...start, password: '', pin: '', remove_pin: false }), [busy, setBusy] = useState(false)
   const self = start.id === user.id, boss = user.role === 'admin'
   // The same rules the server applies: only the owner manages owners, and nobody manages someone with more access.
   const above = !boss && !isNew && (start.role === 'admin' || !start.perms.every(x => can(x)) || start.max_discount > user.max_discount)
   const locked = !boss && (self || above || (!isNew && !can('users.edit'))), owner = f.role === 'admin'
   const have = useMemo(() => new Set(owner ? ALL : f.perms), [f.perms, owner]), custom = !owner && f.perms.join() !== cleanPerms(ROLES[f.role].perms).join()
-  const changed = JSON.stringify([f.name, f.username, f.password, f.role, f.active, f.perms, f.max_discount]) !== JSON.stringify([start.name, start.username, '', start.role, start.active, start.perms, start.max_discount])
+  const changed = JSON.stringify([f.pin, f.remove_pin, f.pin_drawer, f.name, f.username, f.password, f.role, f.active, f.perms, f.max_discount]) !== JSON.stringify(['', false, start.pin_drawer, start.name, start.username, '', start.role, start.active, start.perms, start.max_discount])
   useEffect(() => { setDirty(changed) }, [changed])
   const on = k => v => setF(s => ({ ...s, [k]: v }))
   const role = r => setF(s => ({ ...s, ...preset(r, user, can) }))
@@ -41,7 +41,7 @@ function Editor({ start, onSaved, onBack, setDirty }) {
     return { ...s, perms: cleanPerms([...next]) }
   })
   const group = g => { const names = PAGES.filter(p => p.group === g).flatMap(p => p.actions.map(a => `${p.id}.${a}`)).filter(x => boss || can(x)); setF(s => ({ ...s, perms: cleanPerms([...s.perms, ...names]) })) }
-  const save = async () => { setBusy(true); try { const body = { ...f, max_discount: f.max_discount || 0 }, r = isNew ? await post('/users', body) : await put(`/users/${start.id}`, body); say(t('saved')); if (self) refresh(); await onSaved(r.id); setF(s => ({ ...s, password: '' })) } catch (e) { fail(e) } setBusy(false) }
+  const save = async () => { setBusy(true); try { const body = { ...f, max_discount: f.max_discount || 0 }, r = isNew ? await post('/users', body) : await put(`/users/${start.id}`, body); say(t('saved')); if (self) refresh(); await onSaved(r.id); setF(s => ({ ...s, password: '', pin: '', remove_pin: false, has_pin: s.remove_pin ? false : s.has_pin || !!s.pin })) } catch (e) { fail(e) } setBusy(false) }
   const box = (page, a, core) => { const x = `${page.id}.${a}`; return <label key={a} className={`perm ${core ? 'core' : ''}`}><input type="checkbox" className="switch" checked={have.has(x)} disabled={locked || owner || (!boss && !can(x))} onChange={() => flip(page, a)} /><span>{t(core ? `p_${a}` : `p_${x}`)}</span>{!core && SENSITIVE.includes(x) && <small className="tag">{t('sensitive')}</small>}</label> }
 
   return <form className="editor" onSubmit={e => { e.preventDefault(); save() }}>
@@ -51,7 +51,9 @@ function Editor({ start, onSaved, onBack, setDirty }) {
     {locked && <p className="notice">{t(self ? 'self_edit' : 'not_yours')}</p>}
     <Panel title={t('account')}><fieldset disabled={locked}><div className="form">
       <Field label={t('name')}><Text value={f.name} onChange={on('name')} required /></Field><Field label={t('username')}><Text dir="ltr" autoCapitalize="none" value={f.username} onChange={on('username')} required /></Field>
-      <Field label={t(isNew ? 'password' : 'new_password')} hint={t('password_hint')}><Text type="password" dir="ltr" autoComplete="new-password" minLength={8} required={isNew} value={f.password} onChange={on('password')} /></Field>
+      <Field label={t(isNew ? 'password' : 'new_password')} hint={t('password_hint')}><Text type="password" dir="ltr" autoComplete="new-password" required={isNew} value={f.password} onChange={on('password')} /></Field>
+      <Field label={t('pin_optional')} hint={t(f.has_pin && !f.remove_pin ? 'pin_has' : 'pin_hint')}><PinInput value={f.pin} disabled={f.remove_pin} onChange={on('pin')} /></Field>
+      {(f.has_pin || f.pin) && !f.remove_pin && <Tick label={t('pin_drawer')} value={f.pin_drawer} onChange={on('pin_drawer')} />}{f.has_pin && <Tick label={t('pin_remove')} value={f.remove_pin} onChange={v => setF(s => ({ ...s, remove_pin: v, pin: '' }))} />}
       {!isNew && !self && <label className="check"><input type="checkbox" className="switch" checked={!!f.active} onChange={e => on('active')(e.target.checked ? 1 : 0)} /><span>{t('can_sign_in')}</span></label>}
     </div></fieldset></Panel>
     <Panel title={t('pick_role')}><p className="muted">{t('pick_role_hint')}</p><div className="roles">{Object.keys(ROLES).filter(r => boss || r !== 'admin').map(r => <button type="button" key={r} className="role" disabled={locked} aria-pressed={f.role === r} onClick={() => role(r)}><b>{t('role_' + r)}</b><small>{t('rd_' + r)}</small></button>)}</div></Panel>
@@ -65,7 +67,7 @@ function Editor({ start, onSaved, onBack, setDirty }) {
     </Panel>
     {!owner && have.has('expenses.add') && !have.has('expenses.all') && !have.has('drawer.view') && <p className="notice">{t('expense_needs')}</p>}
     {!owner && have.has('sell.view') && <Panel><fieldset disabled={locked}><div className="form"><Field label={t('max_discount')} hint={t('max_discount_hint')}><Num value={f.max_discount} onChange={v => on('max_discount')(v === '' ? '' : Math.min(v, user.max_discount))} /></Field></div></fieldset></Panel>}
-    {(changed || isNew) && !locked && <div className="savebar"><p>{!isNew && <><bdi>{f.name}</bdi>: </>}{t(isNew ? 'new_user' : 'unsaved')}</p>{custom && <Btn kind="quiet" icon={RotateCcw} onClick={() => role(f.role)}><span className="wideonly">{t('back_to_role')}</span></Btn>}{!isNew && <Btn kind="quiet" onClick={() => setF({ ...start, password: '' })}>{t('discard')}</Btn>}<button className="btn" disabled={busy}>{t('save')}</button></div>}
+    {(changed || isNew) && !locked && <div className="savebar"><p>{!isNew && <><bdi>{f.name}</bdi>: </>}{t(isNew ? 'new_user' : 'unsaved')}</p>{custom && <Btn kind="quiet" icon={RotateCcw} onClick={() => role(f.role)}><span className="wideonly">{t('back_to_role')}</span></Btn>}{!isNew && <Btn kind="quiet" onClick={() => setF({ ...start, password: '', pin: '', remove_pin: false })}>{t('discard')}</Btn>}<button className="btn" disabled={busy}>{t('save')}</button></div>}
   </form>
 }
 

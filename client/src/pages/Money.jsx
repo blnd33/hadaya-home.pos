@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, HandCoins, Pencil, Search, Phone } from 'lucide-react'
 import { useApp, useLoad, money } from '../store.jsx'
-import { Btn, Page, Modal, Field, Text, Num, Seg, Check, Empty, Loading, Range, useRange, Panel, Figures, Table, useAsk } from '../ui.jsx'
+import { Btn, Page, Modal, Field, Text, Num, Seg, Check, Empty, Loading, Range, useRange, Panel, Figures, Table, useAsk, PinPad } from '../ui.jsx'
 import { Bars } from '../charts.jsx'
 import { post, put, del } from '../api.js'
 
@@ -65,8 +65,9 @@ const Sums = ({ s }) => {
   return <dl className="sums">{[['opening_cash', s.opening, 1], ['cash_sales', s.sales, 1], ['debt_paid', s.paid, 1], ['cash_refunds', s.refunds, -1], ['expenses', s.expenses, -1]].map(([k, v, d]) => [<dt key={k}>{t(k)}</dt>, <dd key={k + 1} dir="ltr">{d < 0 && v ? '−' : ''}{money(v)}</dd>])}<dt className="strong">{t('expected')}</dt><dd className="strong">{iqd(s.expected)}</dd><dt>{t('card_sales')}</dt><dd>{money(s.card)}</dd></dl>
 }
 export function Drawer() {
-  const { t, can, when, fail, refresh } = useApp(), owner = can('drawer.all'), cur = useLoad('/shifts/current'), past = useLoad(owner ? '/shifts' : null), [n, setN] = useState(''), [end, setEnd] = useState(null), [see, setSee] = useState(null), [busy, setBusy] = useState(false)
-  const act = async url => { setBusy(true); try { const r = await post(url, { opening: n, counted: n }); setEnd(url.endsWith('close') ? r : null); setN(''); await Promise.all([cur.reload(), past.reload(), refresh()]) } catch (e) { fail(e) } setBusy(false) }
+  const { t, can, when, fail, refresh, user } = useApp(), [ask, setAsk] = useState(null), owner = can('drawer.all'), cur = useLoad('/shifts/current'), past = useLoad(owner ? '/shifts' : null), [n, setN] = useState(''), [end, setEnd] = useState(null), [see, setSee] = useState(null), [busy, setBusy] = useState(false)
+  /** Asks for the PIN first when this person has one. A PIN set on another device a moment ago is caught by the server's answer. */
+  const act = async (url, pin) => { if (!pin && user.has_pin && user.pin_drawer) return setAsk(url); setBusy(true); try { const r = await post(url, { opening: n, counted: n, pin }); setAsk(null); setEnd(url.endsWith('close') ? r : null); setN(''); await Promise.all([cur.reload(), past.reload(), refresh()]) } catch (e) { if (e.code === 'pin_needed') setAsk(url); else fail(e) } setBusy(false) }
   const diff = d => <b className={`num ${d < 0 ? 'out' : d > 0 ? '' : 'good'}`}>{t(d < 0 ? 'missing' : d > 0 ? 'extra' : 'exact_cash')}{d !== 0 && <> {money(Math.abs(d))}</>}</b>
   if (!cur.data && cur.error) return <Page title={t('drawer')}><Loading of={cur} /></Page>
   const s = cur.data
@@ -78,6 +79,7 @@ export function Drawer() {
       { k: 'exp', label: t('expected'), end: true, sort: x => x.expected, cell: x => money(x.expected) },
       { k: 'n', label: t('counted_cash'), end: true, m: 'side', sort: x => x.counted || 0, cell: x => x.closed_at ? <span className="num">{money(x.counted)}</span> : <span className="tag ok">{t('open_now')}</span> },
       { k: 'diff', label: t('difference'), end: true, m: 'sub', sort: x => x.difference || 0, cell: x => x.closed_at && diff(x.difference) }]} />}</Panel>}</div>
+    {ask && <Modal title={t(ask.endsWith('close') ? 'close_drawer' : 'open_drawer')} onClose={() => setAsk(null)}><p>{t('pin_enter')}</p><PinPad label={t('pin_enter')} onDone={pin => act(ask, pin)} /></Modal>}
     {see && <Modal side title={see.cashier} onClose={() => setSee(null)}><p className="muted">{t('opened')} {when(see.opened_at)}{see.closed_at && <><br />{t('closed')} {when(see.closed_at)}</>}</p><Sums s={see} />{see.closed_at && <dl className="sums"><dt>{t('counted_cash')}</dt><dd>{money(see.counted)}</dd><dt className="strong">{t('difference')}</dt><dd>{diff(see.difference)}</dd></dl>}</Modal>}
   </Page>
 }

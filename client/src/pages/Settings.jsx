@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Printer, MonitorDown } from 'lucide-react'
 import { useApp } from '../store.jsx'
-import { Btn, Page, Panel, Field, Text, Num, Check, Seg, Modal } from '../ui.jsx'
+import { Btn, Page, Panel, Field, Text, Num, Check, Seg, Modal, PinInput } from '../ui.jsx'
 import { printReceipt, printLabels, Label } from '../print.jsx'
 import { put } from '../api.js'
 
@@ -30,7 +30,18 @@ function Shop({ tab }) {
 export function PasswordForm({ onClose }) {
   const { t, fail, say } = useApp(), [f, setF] = useState({ current: '', password: '' }), [busy, setBusy] = useState(false)
   const save = async () => { setBusy(true); try { await put('/me/password', f); say(t('password_changed')); onClose() } catch (e) { fail(e); setBusy(false) } }
-  return <Modal title={t('change_password')} onClose={onClose} foot={<Btn busy={busy} disabled={!f.current || f.password.length < 8} onClick={save}>{t('save')}</Btn>}><Field label={t('current_password')}><Text data-first type="password" dir="ltr" autoComplete="current-password" value={f.current} onChange={v => setF({ ...f, current: v })} /></Field><Field label={t('new_pass')} hint={t('password_hint')}><Text type="password" dir="ltr" autoComplete="new-password" value={f.password} onChange={v => setF({ ...f, password: v })} /></Field></Modal>
+  return <Modal title={t('change_password')} onClose={onClose} foot={<Btn busy={busy} disabled={!f.current || !f.password} onClick={save}>{t('save')}</Btn>}><Field label={t('current_password')}><Text data-first type="password" dir="ltr" autoComplete="current-password" value={f.current} onChange={v => setF({ ...f, current: v })} /></Field><Field label={t('new_pass')} hint={t('password_hint')}><Text type="password" dir="ltr" autoComplete="new-password" value={f.password} onChange={v => setF({ ...f, password: v })} /></Field></Modal>
+}
+/** Your own PIN: set, change or remove it, and choose whether the drawer asks for it. */
+export function PinForm({ onClose }) {
+  const { t, fail, say, user, refresh } = useApp(), [f, setF] = useState({ current: '', pin: '', pin_drawer: user.pin_drawer !== false }), [busy, setBusy] = useState(false), on = k => v => setF(s => ({ ...s, [k]: v }))
+  const send = async remove => { setBusy(true); try { await put('/me/pin', remove ? { current: f.current, remove } : f); await refresh(); say(t(remove ? 'pin_removed' : 'pin_saved')); onClose() } catch (e) { fail(e); setBusy(false) } }
+  const ok = f.current && (f.pin ? f.pin.length >= 4 : user.has_pin)
+  return <Modal title={t('pin_own')} onClose={onClose} foot={<>{user.has_pin && <Btn kind="quiet danger" disabled={busy || !f.current} onClick={() => send(true)}>{t('pin_remove')}</Btn>}<Btn busy={busy} disabled={!ok} onClick={() => send()}>{t('save')}</Btn></>}>
+    <p>{t('pin_text')}</p>
+    <Field label={t('current_password')}><Text data-first type="password" dir="ltr" autoComplete="current-password" value={f.current} onChange={on('current')} /></Field>
+    <Field label={t(user.has_pin ? 'pin_new' : 'pin')} hint={t('pin_hint')}><PinInput value={f.pin} onChange={on('pin')} /></Field>
+    <Check label={t('pin_drawer')} value={f.pin_drawer} onChange={on('pin_drawer')} /></Modal>
 }
 function Install() {
   const { t } = useApp(), [can, setCan] = useState(!!prompt), done = matchMedia('(display-mode: standalone)').matches || navigator.standalone

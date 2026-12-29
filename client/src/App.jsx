@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, ShoppingBag, ReceiptText, Package, Boxes, Users, Wallet, Banknote, ChartColumn, Settings as Cog, Menu, Barcode, CircleCheck, CircleAlert, LogOut, Languages, WifiOff, Truck, ShieldCheck, Search, PanelLeft, KeyRound, ChevronDown, Lock } from 'lucide-react'
+import { LayoutDashboard, ShoppingBag, ReceiptText, Package, Boxes, Users, Wallet, Banknote, ChartColumn, Settings as Cog, Menu, Barcode, CircleCheck, CircleAlert, LogOut, Languages, WifiOff, Truck, ShieldCheck, Search, PanelLeft, KeyRound, ChevronDown, Lock, Hash } from 'lucide-react'
 import { useApp } from './store.jsx'
-import { Mark, Btn, Field, Text, Modal, Avatar, Thumb, matches, useMenu } from './ui.jsx'
-import { post } from './api.js'
+import { Mark, Btn, Field, Text, Modal, Avatar, Thumb, matches, useMenu, PinPad } from './ui.jsx'
+import { get, post } from './api.js'
 import Dashboard from './pages/Dashboard.jsx'
 import Sell from './pages/Sell.jsx'
 import Sales from './pages/Sales.jsx'
@@ -12,7 +12,7 @@ import { Stock, Suppliers } from './pages/Stock.jsx'
 import { Customers, Expenses, Drawer } from './pages/Money.jsx'
 import Reports from './pages/Reports.jsx'
 import People from './pages/People.jsx'
-import { Settings, PasswordForm } from './pages/Settings.jsx'
+import { Settings, PasswordForm, PinForm } from './pages/Settings.jsx'
 
 // [address, name, picture, permission, page]
 const NAV = [
@@ -74,14 +74,15 @@ function Clock() {
 }
 
 function UserMenu() {
-  const { t, user, signOut, lang, setLang } = useApp(), [open, setOpen, box] = useMenu(), [pass, setPass] = useState(false)
+  const { t, user, signOut, lang, setLang } = useApp(), [open, setOpen, box] = useMenu(), [pass, setPass] = useState(false), [pin, setPin] = useState(false)
   return <div className="usermenu" ref={box}>
     <button type="button" className="userbtn" aria-expanded={open} aria-label={t('menu_user')} onClick={() => setOpen(o => !o)}><Avatar user={user} /><span className="username"><b>{user.name}</b><small>{t('role_' + user.role)}</small></span><ChevronDown size={16} aria-hidden="true" /></button>
     {open && <div className="menu"><div className="menuhead"><b>{user.name}</b><small className="muted"><bdi>{user.username}</bdi>{t('sep')}{t('role_' + user.role)}</small></div>
       <button type="button" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}><Languages size={18} />{t('language')}</button>
       <button type="button" onClick={() => { setOpen(false); setPass(true) }}><KeyRound size={18} />{t('change_password')}</button>
+      <button type="button" onClick={() => { setOpen(false); setPin(true) }}><Hash size={18} />{t('pin_own')}</button>
       <button type="button" className="out" onClick={signOut}><LogOut size={18} />{t('sign_out')}</button></div>}
-    {pass && <PasswordForm onClose={() => setPass(false)} />}
+    {pass && <PasswordForm onClose={() => setPass(false)} />}{pin && <PinForm onClose={() => setPin(false)} />}
   </div>
 }
 
@@ -111,15 +112,27 @@ function Waiting({ onClose }) {
 function Door() {
   const { t, phase, status, enter, fail, lang, setLang } = useApp(), setup = phase === 'setup'
   const [f, setF] = useState({ name: '', username: '', password: '', code: '' }), [busy, setBusy] = useState(false)
-  const on = k => v => setF(s => ({ ...s, [k]: v }))
+  // People who can use a PIN on this device, the one chosen, and whether to ask for a password instead.
+  const [people, setPeople] = useState(status?.people || []), [who, setWho] = useState(null), [typed, setTyped] = useState(false)
+  const load = () => get('/status').then(s => setPeople(s.people || [])).catch(() => {})
+  useEffect(() => { if (!setup) load() }, [])
+  const on = k => v => setF(s => ({ ...s, [k]: v })), quick = !setup && !typed && people.length > 0, person = quick && (who || (people.length === 1 && people[0]))
   const go = async e => { e.preventDefault(); setBusy(true); try { await post(setup ? '/setup' : '/login', f); await enter() } catch (x) { fail(x) } setBusy(false) }
+  const goPin = async pin => { try { await post('/login/pin', { user_id: person.id, pin }); await enter() } catch (x) { fail(x); if (x.status && x.code !== 'wrong_pin') { setWho(null); await load() } } }
+  const language = <button type="button" className="btn quiet" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}><Languages size={18} />{t('language')}</button>
   return <div className="door"><div className="doormark"><Mark size={168} color="var(--brand)" /><div className="word">هدايا هوم</div></div>
-    <form onSubmit={go}><h1>{t(setup ? 'setup_title' : 'sign_in')}</h1>{setup && <p className="muted">{t('setup_text')}</p>}
+    {quick ? <div className="doorbox">
+      {person ? <><div className="doorwho"><Avatar user={person} big /><h1><bdi>{person.name}</bdi></h1></div><PinPad key={person.id} label={t('pin_enter')} onDone={goPin} /></>
+        : <><h1>{t('who_are_you')}</h1><ul className="doorpeople">{people.map(p => <li key={p.id}><button type="button" onClick={() => setWho(p)}><Avatar user={p} /><span><b><bdi>{p.name}</bdi></b><small>{t('role_' + p.role)}</small></span></button></li>)}</ul></>}
+      {person && people.length > 1 && <Btn kind="quiet" icon={Users} onClick={() => setWho(null)}>{t('other_name')}</Btn>}
+      <Btn kind="quiet" icon={KeyRound} onClick={() => setTyped(true)}>{t('use_password')}</Btn>{language}</div>
+    : <form className="doorbox" onSubmit={go}><h1>{t(setup ? 'setup_title' : 'sign_in')}</h1>{setup && <p className="muted">{t('setup_text')}</p>}
       {setup && status?.needsCode && <Field label={t('setup_code')}><Text value={f.code} onChange={on('code')} required /></Field>}
       {setup && <Field label={t('your_name')}><Text value={f.name} onChange={on('name')} required /></Field>}
       <Field label={t('username')}><Text value={f.username} onChange={on('username')} required dir="ltr" autoComplete="username" autoCapitalize="none" /></Field>
       <Field label={t('password')} hint={setup ? t('password_hint') : null}><Text value={f.password} onChange={on('password')} required type="password" dir="ltr" autoComplete={setup ? 'new-password' : 'current-password'} /></Field>
       <button className="btn money" disabled={busy}>{t(setup ? 'create_account' : 'sign_in')}</button>
-      <button type="button" className="btn quiet" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}><Languages size={18} />{t('language')}</button>
-    </form></div>
+      {typed && people.length > 0 && <Btn kind="quiet" icon={Hash} onClick={() => { setTyped(false); setWho(null) }}>{t('use_pin')}</Btn>}
+      {language}
+    </form>}</div>
 }

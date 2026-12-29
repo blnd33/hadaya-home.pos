@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { X, Search, ScanLine, WifiOff, ArrowUp, ArrowDown, ArrowUpRight, ArrowDownRight, Ellipsis } from 'lucide-react'
+import { X, Search, ScanLine, WifiOff, ArrowUp, ArrowDown, ArrowUpRight, ArrowDownRight, Ellipsis, Delete } from 'lucide-react'
 import { MARK } from '../../shared/mark.js'
 import { latinDigits, createScanBuffer } from './scan.js'
 import { useApp, money } from './store.jsx'
@@ -31,6 +31,21 @@ export const Text = ({ value, onChange, ...p }) => <input value={value ?? ''} on
 export function Num({ value, onChange, signed = false, ...p }) {
   const clean = s => { const x = latinDigits(s).replace(signed ? /[^\d-]/g : /[^\d]/g, ''); return x === '' ? '' : x === '-' ? '-' : Number(x.slice(0, 11)) }
   return <input inputMode={signed ? 'text' : 'numeric'} dir="ltr" autoComplete="off" value={value === '' || value == null ? '' : value === '-' ? '-' : money(value)} onChange={e => onChange(clean(e.target.value))} onFocus={e => e.target.select()} {...p} />
+}
+/** A PIN field for typing a new one, 4 to 6 digits. Accepts Arabic digits. */
+export const PinInput = ({ value, onChange, ...p }) => <input type="password" inputMode="numeric" dir="ltr" autoComplete="new-password" maxLength={6} pattern="[0-9]{4,6}" value={value || ''} onChange={e => onChange(latinDigits(e.target.value).replace(/\D/g, ''))} {...p} />
+/** Number keys for entering a PIN by touch or keyboard. `onDone` gets the PIN; it is cleared if that fails. */
+export function PinPad({ onDone, label }) {
+  const { t } = useApp(), [pin, setPin] = useState(''), [busy, setBusy] = useState(false), box = useRef(), ready = pin.length >= 4 && !busy
+  const add = d => setPin(p => (p + d).slice(0, 6))
+  const go = async e => { e.preventDefault(); e.stopPropagation(); if (!ready) return; setBusy(true); try { await onDone(pin) } finally { setBusy(false); setPin(''); box.current?.focus() } }
+  // inputMode none: the keys below are used instead of the phone's own keyboard.
+  return <form className="pinpad" onSubmit={go}>
+    <input ref={box} data-first autoFocus type="password" inputMode="none" autoComplete="off" dir="ltr" maxLength={6} aria-label={label} value={pin} onChange={e => setPin(latinDigits(e.target.value).replace(/\D/g, ''))} />
+    <div className="pinkeys" dir="ltr">{[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => <button type="button" key={d} onClick={() => add(d)}>{d}</button>)}
+      <button type="button" className="soft" aria-label={t('erase')} onClick={() => setPin(p => p.slice(0, -1))}><Delete size={24} aria-hidden="true" /></button><button type="button" onClick={() => add(0)}>0</button><span /></div>
+    <button className="btn money" disabled={!ready}>{t('confirm')}</button>
+  </form>
 }
 export const Check = ({ label, value, onChange }) => <label className="check"><input type="checkbox" checked={!!value} onChange={e => onChange(e.target.checked)} /><span>{label}</span></label>
 export const Seg = ({ value, onChange, options, label }) => <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={value === v} onClick={() => onChange(v)}>{l}</button>)}</div>
