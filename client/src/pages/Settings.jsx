@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Printer, MonitorDown } from 'lucide-react'
 import { useApp } from '../store.jsx'
 import { Btn, Page, Panel, Field, Text, Num, Check, Seg, Modal, PinInput } from '../ui.jsx'
-import { printReceipt, printLabels, Label } from '../print.jsx'
+import { printReceipt, printLabels, Label, Receipt } from '../print.jsx'
 import { put } from '../api.js'
 
 let prompt = null
@@ -24,7 +24,8 @@ function Shop({ tab }) {
   return <><div className="settingsgrid">{tab === 'shop' ? <Panel title={t('shop_info')}><div className="form">{SHOP.map(k => <Field key={k} label={t(k)}><Text value={f[k]} onChange={on(k)} /></Field>)}<Field className="full" label={t('receipt_footer')}><Text value={f.receipt_footer} onChange={on('receipt_footer')} /></Field></div></Panel> : <>
     <Panel title={t('sticker_size')}><div className="form">{num('label_width')}{num('label_height')}{shift('label_shift_x')}{shift('label_shift_y')}</div>
       {p && ok && <div className="sticker"><Label p={p} s={{ ...f, label_shift_x: Number(f.label_shift_x) || 0, label_shift_y: Number(f.label_shift_y) || 0 }} /></div>}<div className="actions"><Btn kind="quiet" icon={Printer} disabled={!p || !ok} onClick={() => printLabels([{ p, n: 1 }], f)}>{t('test_label')}</Btn></div></Panel>
-    <Panel title={t('receipt_no_paper')}><div className="field"><span>{t('receipt_width')}</span><Seg label={t('receipt_width')} value={f.receipt_width} onChange={on('receipt_width')} options={[[80, <bdi>80 mm</bdi>], [58, <bdi>58 mm</bdi>]]} /></div><Check label={t('auto_print')} value={f.auto_print} onChange={on('auto_print')} /><div className="actions"><Btn kind="quiet" icon={Printer} disabled={!p} onClick={() => printReceipt(sample(), f, lang)}>{t('test_receipt')}</Btn></div></Panel></>}</div>
+    <Panel title={t('receipt_no_paper')}><div className="field"><span>{t('receipt_width')}</span><Seg label={t('receipt_width')} value={f.receipt_width} onChange={on('receipt_width')} options={[[80, <bdi>80 mm</bdi>], [58, <bdi>58 mm</bdi>]]} /></div><Check label={t('auto_print')} value={f.auto_print} onChange={on('auto_print')} />
+      {p && <div className="receiptview" role="group" aria-label={t('receipt_preview')}><Receipt sale={sample()} s={f} lang={lang} /></div>}<div className="actions"><Btn kind="quiet" icon={Printer} disabled={!p} onClick={() => printReceipt(sample(), f, lang)}>{t('test_receipt')}</Btn></div></Panel></>}</div>
     {changed && <div className="savebar"><p>{t('unsaved')}</p><Btn kind="quiet" onClick={() => setF(settings)}>{t('discard')}</Btn><Btn busy={busy} onClick={save}>{t('save')}</Btn></div>}</>
 }
 export function PasswordForm({ onClose }) {
