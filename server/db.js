@@ -19,13 +19,16 @@ async function upgrade(db) {
   await db.q('ALTER TABLE users CHANGE perms_new perms TEXT NULL')
 }
 
+/** Drops fractions of a second. MySQL 8 would round them up, moving a sale at 23:59:59.7 to the next day. */
+const wholeSeconds = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Date ? new Date(Math.floor(v / 1000) * 1000) : v]))
+
 /** Opens the database, creates missing tables, and loads the shop's products the first time. */
 export async function createDb(conn, { seedFile = null } = {}) {
   const pool = mysql.createPool({ ...conn, timezone: 'Z', charset: 'utf8mb4', decimalNumbers: true, connectionLimit: 10 })
   const wrap = c => ({
     q: async (sql, args = []) => (await c.query(sql, args))[0],
     one: async (sql, args = []) => (await c.query(sql, args))[0][0],
-    insert: async (table, row) => (await c.query(`INSERT INTO ${table} SET ?`, [row]))[0].insertId
+    insert: async (table, row) => (await c.query(`INSERT INTO ${table} SET ?`, [wholeSeconds(row)]))[0].insertId
   })
   const db = {
     ...wrap(pool),

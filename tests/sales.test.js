@@ -1,6 +1,7 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { startShop, sale } from './helper.js'
+import { dayRange, localDay } from '../server/time.js'
 let s; before(async () => { s = await startShop() }); after(() => s.stop())
 const L = (p, qty = 1, over = {}) => ({ product_id: p.id, qty, price: p.price, discount: 0, ...over })
 
@@ -78,4 +79,10 @@ test('drawer total counts opening, cash sales, debt payments, refunds and expens
   await s.owner.post(`/customers/${c.id}/pay`, { amount: 1000, method: 'cash' })
   const r = await s.owner.post('/shifts/close', { counted: 57500 })
   assert.equal(r.data.expected, 58000); assert.equal(r.data.difference, -500)
+})
+test('a sale in the last second of the day stays on that day', async () => {
+  const [, end] = dayRange(localDay(new Date(Date.now() - 86400e3))), day = localDay(new Date(end - 1)), p = await s.product()
+  const r = await s.owner.post('/sales', sale([{ product_id: p.id, qty: 1, price: p.price }], { created_at: new Date(end - 300) }))
+  const on = async d => (await s.owner.get(`/sales?from=${d}&to=${d}`)).data.some(x => x.id === r.data.id)
+  assert.equal(r.status, 200); assert.deepEqual([await on(day), await on(localDay(end))], [true, false])
 })
