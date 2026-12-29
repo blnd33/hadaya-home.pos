@@ -15,10 +15,10 @@ export function Modal({ title, onClose, children, foot, wide, side, tray }) {
   const { t } = useApp(), ref = useRef(), id = useId()
   useEffect(() => {
     const d = ref.current; d.showModal()
-    d.querySelector('[data-first]')?.focus()
+    ;(d.querySelector('[data-first]') || d).focus()
     return () => d.close()
   }, [])
-  return <dialog ref={ref} className={side ? 'sheet' : tray ? 'tray' : wide ? 'wide' : ''} onClick={e => { if ((side || tray) && e.target === ref.current) onClose() }} aria-labelledby={id} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }}>
+  return <dialog ref={ref} tabIndex={-1} className={side ? 'sheet' : tray ? 'tray' : wide ? 'wide' : ''} onClick={e => { if ((side || tray) && e.target === ref.current) onClose() }} aria-labelledby={id} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }}>
     <header><h2 id={id}>{title}</h2><IconBtn icon={X} label={t('close')} onClick={onClose} /></header>
     <div className="body">{children}</div>
     {foot && <footer>{foot}</footer>}
