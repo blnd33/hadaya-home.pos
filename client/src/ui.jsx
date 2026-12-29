@@ -120,11 +120,12 @@ export function useAsk(actions) {
 
 export const today = (back = 0) => new Date(Date.now() + 3 * 3600e3 - back * 86400e3).toISOString().slice(0, 10)
 export const useRange = (start = 0) => { const [sp] = useSearchParams(); return useState(() => sp.get('from') ? { from: sp.get('from'), to: sp.get('to') || sp.get('from') } : { from: today(start), to: today() }) }
-export function Range({ value, onChange }) {
+/** Give `first`, the day of the first sale, to offer all time too. */
+export function Range({ value, onChange, first }) {
   const { t } = useApp(), d = today()
-  const sets = [['today', d, d], ['yesterday', today(1), today(1)], ['week', today(6), d], ['month', d.slice(0, 8) + '01', d]]
-  return <div className="range"><div className="chips">{sets.map(([k, from, to]) => <button key={k} type="button" className="chip" aria-pressed={value.from === from && value.to === to} onClick={() => onChange({ from, to })}>{t(k)}</button>)}</div>
-    <div className="dates"><input aria-label={t('from')} type="date" value={value.from} max={value.to} onChange={e => e.target.value && onChange({ ...value, from: e.target.value })} /><span>{t('to')}</span><input aria-label={t('to')} type="date" value={value.to} min={value.from} onChange={e => e.target.value && onChange({ ...value, to: e.target.value })} /></div></div>
+  const sets = [['today', d, d], ['yesterday', today(1), today(1)], ...(first !== undefined ? [['all_time', first || d, d, true]] : []), ['week', today(6), d], ['month', d.slice(0, 8) + '01', d]], setDay = (k, day) => day && onChange({ from: value.from, to: value.to, [k]: day })
+  return <div className="range"><div className="chips">{sets.map(([k, from, to, all]) => <button key={k} type="button" className="chip" aria-pressed={all || value.all ? !!all && !!value.all : value.from === from && value.to === to} onClick={() => onChange(all ? { from, to, all } : { from, to })}>{t(k)}</button>)}</div>
+    <div className="dates"><input aria-label={t('from')} type="date" value={value.from} max={value.to} onChange={e => setDay('from', e.target.value)} /><span>{t('to')}</span><input aria-label={t('to')} type="date" value={value.to} min={value.from} onChange={e => setDay('to', e.target.value)} /></div></div>
 }
 
 /** Calls onScan for every barcode-scanner read while mounted. Ignores scans while a dialog is open. */

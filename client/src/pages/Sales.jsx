@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
-import { Printer, Undo2, TriangleAlert, Search } from 'lucide-react'
+import { Printer, ReceiptText, Undo2, TriangleAlert, Search } from 'lucide-react'
 import { useApp, useLoad, money } from '../store.jsx'
 import { Btn, Page, Range, useRange, Loading, Empty, Modal, Num, Seg, Check, Text, Figures, Table, useAsk } from '../ui.jsx'
 import { refundAmount } from '../../../shared/cart.js'
-import { printReceipt } from '../print.jsx'
+import { printReceipt, printSummary, Summary } from '../print.jsx'
 import { post } from '../api.js'
 import { PaidTags } from './Dashboard.jsx'
 
 export default function Sales() {
-  const { t, iqd, when } = useApp(), [r, setR] = useRange(), [q, setQ] = useState(''), [find, setFind] = useState(''), [id, setId] = useState(null), [how, setHow] = useState(''), [review, setReview] = useState(false)
+  const { t, iqd, when } = useApp(), [r, setR] = useRange(), [q, setQ] = useState(''), [find, setFind] = useState(''), [id, setId] = useState(null), [how, setHow] = useState(''), [review, setReview] = useState(false), [sheet, setSheet] = useState(false)
   useAsk({ open: v => setId(Number(v)), review: () => setReview(true), from: () => {} })
   useEffect(() => { const h = setTimeout(() => setFind(q), 300); return () => clearTimeout(h) }, [q])
+  const first = useLoad('/sales/summary').data?.first ?? null
   const list = useLoad(`/sales?from=${r.from}&to=${r.to}&q=${encodeURIComponent(find)}`), rows = list.data?.filter(s => (!how || s[how] > 0) && (!review || s.flagged)) || [], sum = k => rows.reduce((a, s) => a + Number(s[k]), 0)
-  return <Page title={t('sales')} actions={<Range value={r} onChange={setR} />}>
+  return <Page title={t('sales')} actions={<><Range value={r} onChange={setR} first={first} /><Btn icon={ReceiptText} onClick={() => setSheet(true)}>{t('sales_summary')}</Btn></>}>
     {list.data?.length > 0 && <Figures items={[[t('total'), iqd(sum('total'))], [t('sale_count'), money(rows.length)], [t('average'), money(rows.length ? Math.round(sum('total') / rows.length) : 0)], [t('discounts'), money(sum('discount'))], [t('refunded'), money(sum('refunded'))]]} />}
+    {list.data?.length === 1000 && <p className="muted">{t('latest_1000')}</p>}
     <div className="toolbar"><div className="search plainsearch"><Search size={20} aria-hidden="true" /><Text type="search" value={q} onChange={setQ} placeholder={t('sales_search')} aria-label={t('sales_search')} /></div>
       <div className="chips">{[['', 'all_payments'], ['cash', 'cash'], ['card', 'card'], ['credit', 'credit']].map(([k, l]) => <button type="button" key={k} className="chip" aria-pressed={how === k} onClick={() => setHow(k)}>{t(l)}</button>)}<button type="button" className="chip" aria-pressed={review} onClick={() => setReview(v => !v)}><TriangleAlert size={16} aria-hidden="true" />{t('only_review')}</button></div></div>
     {!list.data ? <Loading of={list} /> : !rows.length ? <Empty>{t('none_sales')}</Empty> : <div className="panel flush"><Table rows={rows} onRow={s => setId(s.id)} cols={[
@@ -25,7 +27,17 @@ export default function Sales() {
       { k: 'pay', label: t('by_method'), m: 'sub', cell: s => <span className="tags"><PaidTags s={s} />{!!s.flagged && <span className="tag bad"><TriangleAlert size={14} aria-hidden="true" />{t('review')}</span>}{s.refunded > 0 && <span className="tag">{t('refunded')} {money(s.refunded)}</span>}</span> },
       { k: 'sum', label: t('total'), end: true, m: 'side', sort: s => s.total, cell: s => <span className="strong num">{money(s.total)}</span> }]} /></div>}
     {id && <Sale id={id} onClose={() => setId(null)} onChange={list.reload} />}
+    {sheet && <SummarySheet start={r} first={first} onClose={() => setSheet(false)} />}
   </Page>
+}
+function SummarySheet({ start, first, onClose }) {
+  const { t, settings: s, lang, user } = useApp(), [r, setR] = useState(start), [at, setAt] = useState(() => new Date()), got = useLoad(`/sales/summary?from=${r.from}&to=${r.to}`)
+  useEffect(() => { if (got.data) setAt(new Date()) }, [got.data])
+  const paper = { data: got.data, range: r, by: user.name, at, s, lang }
+  return <Modal side title={t('sales_summary')} onClose={onClose} foot={<Btn icon={Printer} disabled={!got.data} onClick={() => printSummary(paper)}>{t('print_summary')}</Btn>}>
+    <Range value={r} onChange={setR} first={first} />
+    {got.data ? <div className="receiptview" role="group" aria-label={t('receipt_preview')}><Summary {...paper} /></div> : <Loading of={got} />}
+  </Modal>
 }
 function Sale({ id, onClose, onChange }) {
   const { t, iqd, when, nm, settings, lang, can: may } = useApp(), sale = useLoad(`/sales/${id}`), [back, setBack] = useState(false), s = sale.data

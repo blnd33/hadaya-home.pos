@@ -55,6 +55,14 @@ export async function report(db, from, to, can) {
   return { summary, days: days.labels.map((day, i) => ({ day, net: days.values[i] })), hours: hours.values, products, categories, ...(can('sales.all') && { cashiers }), ...(spent && { expenses }), stock }
 }
 
+/** What was sold in a period, for printing. `uid` limits it to one seller. Holds no costs, profit or expenses. */
+export async function salesSummary(db, range, uid) {
+  const [all, cashiers, { at }] = await Promise.all([totals(db, range, uid), uid ? null : byCashier(db, range),
+    db.one(`SELECT MIN(created_at) at FROM sales${uid ? ' WHERE user_id = ?' : ''}`, uid ? [uid] : [])])
+  const { count, pieces, gross, discount, refunds, net, cash, card, credit } = all
+  return { first: at && localDay(new Date(at)), summary: { count, pieces, gross, discount, refunds, net, cash, card, credit }, ...(cashiers && { cashiers }) }
+}
+
 /** One screen for running the shop. Each part is sent only to people allowed to see it. */
 export async function dashboard(db, user, from, to) {
   const can = makeCan(user), uid = can('sales.all') ? null : user.id, range = dayRange(from, to), [a, z] = range, length = z - a

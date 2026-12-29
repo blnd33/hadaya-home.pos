@@ -8,7 +8,7 @@ import { adjustStock, receivePurchase, moveStock } from './stock.js'
 import { currentShift, startShift, closeShift, listShifts } from './shifts.js'
 import { readSettings, writeSettings } from './settings.js'
 import { exportProducts, importProducts } from './excel.js'
-import { report, dashboard } from './reports.js'
+import { report, dashboard, salesSummary } from './reports.js'
 import { makeCan } from '../shared/permissions.js'
 import { dayRange, localDay } from './time.js'
 
@@ -129,6 +129,7 @@ export function createApp(db, env = process.env) {
   // Selling
   api.post('/sales', need('sell.view'), send(req => createSale(db, req.user, req.body)))
   api.get('/sales', need('sales.view'), send(req => listSales(db, dayRange(req.query.from, req.query.to), req.query.q, own(req))))
+  api.get('/sales/summary', need('sales.view'), send(req => salesSummary(db, dayRange(req.query.from, req.query.to), own(req))))
   api.get('/sales/:id', need('sales.view'), send(req => getSale(db, rid(req), { showCost: req.can('products.cost'), own: own(req) })))
   api.post('/sales/:id/refund', need('sales.refund'), send(req => refundSale(db, req.user, rid(req), req.body)))
   api.get('/shifts/current', need('drawer.view'), send(req => currentShift(db, req.user)))
