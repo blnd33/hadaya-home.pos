@@ -68,15 +68,25 @@ export function NameList({ page, title, add, url, rows, fields, onClose }) {
     {f && <Modal title={f.id ? t('edit') : add} onClose={() => setF(null)} foot={<>{f.id && can(`${page}.delete`) && <Btn kind="quiet danger" onClick={() => confirm(t('delete_ask')) && run(() => del(`${url}/${f.id}`))}>{t('delete')}</Btn>}<Btn onClick={() => run(() => f.id ? put(`${url}/${f.id}`, f) : post(url, f))}>{t('save')}</Btn></>}>{fields.map(([k, l], i) => <Field key={k} label={t(l)}><Text {...(i ? {} : { 'data-first': true })} value={f[k]} onChange={v => setF({ ...f, [k]: v })} /></Field>)}</Modal>}
   </Modal>
 }
+/** Every product, to pick the ones that need stickers. A scan adds the product and shows what was picked. */
 export function Labels() {
-  const { t, catalog, nm, settings } = useApp(), [q, setQ] = useState(''), [items, setItems] = useState([])
-  useAsk({ add: id => { const p = catalog.byId.get(Number(id)); if (p) add(p) } })
-  const rows = items.map(i => ({ ...i, p: catalog.byId.get(i.id) })).filter(i => i.p), n = rows.reduce((a, r) => a + (r.n || 0), 0)
+  const { t, catalog, nm, settings } = useApp(), [q, setQ] = useState(''), [items, setItems] = useState([]), [only, setOnly] = useState(false), [limit, setLimit] = useState(60)
+  const rows = items.map(i => ({ ...i, p: catalog.byId.get(i.id) })).filter(i => i.p), n = rows.reduce((a, r) => a + (r.n || 0), 0), count = new Map(rows.map(r => [r.id, r.n])), mine = only && rows.length > 0
   const add = p => setItems(l => l.some(x => x.id === p.id) ? l.map(x => x.id === p.id ? { ...x, n: (x.n || 0) + 1 } : x) : [...l, { id: p.id, n: 1 }])
-  const fits = p => !!barWidthMm(p.barcode, settings.label_width)
-  return <Page title={t('labels')} actions={<><Btn kind="quiet" disabled={!rows.length} onClick={() => setItems(l => l.map(x => ({ ...x, n: Math.max(0, catalog.byId.get(x.id)?.stock || 0) })))}>{t('label_stock')}</Btn><Btn icon={Printer} disabled={!n || n > 1000} onClick={() => printLabels(rows.filter(r => r.n && fits(r.p)), settings)}>{t('print_n', { n })}</Btn></>}>
-    <ProductSearch q={q} setQ={setQ} onPick={add} />
-    {!rows.length ? <Empty>{t('labels_empty')}</Empty> : <div className="labelgrid"><ul className="plain panel">{rows.map(({ id, n, p }) => <li key={id}><Thumb p={p} /><span className="grow">{nm(p)}<small className="muted block"><bdi>{p.barcode}</bdi></small>{!fits(p) && <small className="low">{t('label_too_long')}</small>}</span><div className="short"><Num aria-label={t('copies')} value={n} onChange={v => setItems(l => l.map(x => x.id === id ? { ...x, n: Math.min(v, 1000) } : x))} /></div><IconBtn icon={Trash2} label={t('remove')} onClick={() => setItems(l => l.filter(x => x.id !== id))} /></li>)}</ul>
-      <div className="panel labelprev"><h2>{t('preview')}</h2><p className="muted"><bdi>{settings.label_width} × {settings.label_height} mm</bdi></p><div className="sticker"><Label p={rows.at(-1).p} s={settings} /></div></div></div>}
+  const scanned = p => { add(p); setOnly(true) }
+  useAsk({ add: id => { const p = catalog.byId.get(Number(id)); if (p) scanned(p) } })
+  const list = useMemo(() => (mine ? items.map(i => catalog.byId.get(i.id)).filter(Boolean) : catalog.products).filter(p => !q.trim() || matches(p, q)), [catalog, items, mine, q])
+  const fits = p => !!barWidthMm(p.barcode, settings.label_width), sample = rows.at(-1)?.p || list[0]
+  const show = v => { setOnly(v); setLimit(60) }
+  return <Page title={t('labels')}>
+    <div className="toolbar"><ProductSearch q={q} setQ={v => { setQ(v); setLimit(60) }} onPick={scanned} results={false} />
+      <div className="chips"><button type="button" className="chip" aria-pressed={!mine} onClick={() => show(false)}>{t('all')} <small className="num">{money(catalog.products.length)}</small></button><button type="button" className="chip" aria-pressed={mine} disabled={!rows.length} onClick={() => show(true)}>{t('labels_picked')} <small className="num">{money(rows.length)}</small></button></div></div>
+    <p className="muted">{t('labels_help')}</p>
+    {!list.length ? <Empty>{t('none_found')}</Empty> : <div className={`labelgrid ${mine ? '' : 'all'}`}><div><ul className="plain panel picklist">{list.slice(0, limit).map(p => <li key={p.id}>
+      <button type="button" className="lines-link asbtn" onClick={() => add(p)}><Thumb p={p} /><span><b>{nm(p)}</b><small><bdi>{p.barcode}</bdi></small>{!fits(p) && <small className="low">{t('label_too_long')}</small>}</span>{!count.has(p.id) && <Plus size={22} aria-hidden="true" />}</button>
+      {count.has(p.id) && <><div className="short"><Num aria-label={t('copies')} value={count.get(p.id)} onChange={v => setItems(l => l.map(x => x.id === p.id ? { ...x, n: Math.min(v, 1000) } : x))} /></div><IconBtn icon={Trash2} label={t('remove')} onClick={() => setItems(l => l.filter(x => x.id !== p.id))} /></>}</li>)}</ul>
+      {list.length > limit && <Btn kind="quiet center" onClick={() => setLimit(l => l + 60)}>{t('show_more', { n: money(list.length - limit) })}</Btn>}</div>
+      {sample && <div className="panel labelprev"><h2>{t('preview')}</h2><p className="muted"><bdi>{settings.label_width} × {settings.label_height} mm</bdi></p><div className="sticker"><Label p={sample} s={settings} /></div></div>}</div>}
+    {rows.length > 0 && <div className="savebar printbar"><Btn kind="quiet" onClick={() => setItems(l => l.map(x => ({ ...x, n: Math.max(0, catalog.byId.get(x.id)?.stock || 0) })))}>{t('label_stock')}</Btn><Btn icon={Printer} disabled={!n || n > 1000} onClick={() => printLabels(rows.filter(r => r.n && fits(r.p)), settings)}>{t('print_n', { n })}</Btn></div>}
   </Page>
 }

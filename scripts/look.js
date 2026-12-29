@@ -23,7 +23,7 @@ for (const size of sizes.split(',')) {
     where = `${lang} ${size} /${p}`
     const [page, down] = p.split('~') // products~900 scrolls down 900 before the picture
     await cdp('Page.navigate', { url: `${url}/${page}` }); await nap(750)
-    if (page === 'labels') { await js(`const i=document.querySelector('.search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'2000000430');i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,150));document.querySelector('.results button')?.click();await new Promise(r=>setTimeout(r,150))`) }
+    if (page === 'labels') { await js(`const i=document.querySelector('.search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'2000000430');i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,150));document.querySelector('.picklist button')?.click();await new Promise(r=>setTimeout(r,150))`) }
     if (page === 'users') await js(`document.querySelectorAll('.person')[1]?.click();await new Promise(r=>setTimeout(r,300))`)
     const wide = await js(`const s=document.querySelector('.content');return s?[document.documentElement.scrollWidth-innerWidth,s.scrollWidth-s.clientWidth,...[...s.querySelectorAll('button,b,h1,h2,dt,dd')].filter(e=>e.scrollWidth>e.clientWidth+2&&e.clientWidth).map(e=>e.className+':'+e.innerText.slice(0,20))]:['no page']`)
     if (wide?.some(x => x !== 0)) console.log('WIDE', where, JSON.stringify(wide))
