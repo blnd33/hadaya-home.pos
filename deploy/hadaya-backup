@@ -1,0 +1,13 @@
+#!/bin/bash
+# Saves the shop's database and keeps 14 days. Installed as /usr/local/sbin/hadaya-backup.
+set -euo pipefail
+umask 077
+DIR=/var/backups/hadaya
+mkdir -p "$DIR"
+file="$DIR/hadaya_pos-$(date +%Y%m%d-%H%M%S).sql.gz"
+trap 'rm -f -- "$file.part"' EXIT
+mysqldump --single-transaction --no-tablespaces --hex-blob hadaya_pos | gzip > "$file.part"
+zcat "$file.part" | tail -n 1 | grep -q 'Dump completed' || { echo "The backup is not complete"; exit 1; }
+mv -- "$file.part" "$file"
+find "$DIR" -maxdepth 1 -type f -name 'hadaya_pos-*.sql.gz' -mtime +14 -delete
+echo "Saved $file"

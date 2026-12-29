@@ -1,0 +1,15 @@
+[Unit]
+Description=Put the newest Hadaya Home POS live
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hadaya-update
+TimeoutStartSec=20min
+# Other sites on this server come first.
+Nice=15
+IOSchedulingClass=idle
+CPUWeight=20
+CPUQuota=120%
+MemoryMax=1500M

@@ -10,4 +10,5 @@ if (e.NODE_ENV !== 'production') {
 }
 const db = await createDb(conn, { seedFile: path.resolve(import.meta.dirname, '../data/hadaya_products.xlsx') })
 const port = Number(e.PORT || 4000)
-createApp(db).listen(port, () => console.log(`Hadaya Home POS is running on port ${port}`))
+// HOST=127.0.0.1 keeps the live server reachable only through https.
+createApp(db).listen(port, e.HOST || undefined, () => console.log(`Hadaya Home POS is running on port ${port}`))

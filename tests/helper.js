@@ -1,7 +1,7 @@
 import { createDb } from '../server/db.js'
 import { createApp } from '../server/app.js'
 import mysql from 'mysql2/promise'
-const conn = { host: '127.0.0.1', port: Number(process.env.TEST_DB_PORT || 3399), user: 'root', password: '' }
+const conn = { host: '127.0.0.1', port: Number(process.env.TEST_DB_PORT || 3399), user: process.env.TEST_DB_USER || 'root', password: process.env.TEST_DB_PASSWORD || '' }
 
 /** Starts the real server on a throwaway database. */
 export async function startShop({ seedFile = null, env = {} } = {}) {

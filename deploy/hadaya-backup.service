@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the Hadaya Home POS database
+After=mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hadaya-backup
+Nice=10

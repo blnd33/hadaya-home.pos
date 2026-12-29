@@ -1,0 +1,28 @@
+[Unit]
+Description=Hadaya Home POS
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+User=hadaya
+Group=hadaya
+WorkingDirectory=/var/www/hadaya/current
+EnvironmentFile=/etc/hadaya-pos.env
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=3
+MemoryMax=700M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
