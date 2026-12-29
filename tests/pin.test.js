@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { startShop } from './helper.js'
 import { createDb } from '../server/db.js'
+import { authModule } from '../server/auth.js'
 
 let s, n = 0
 before(async () => { s = await startShop() }); after(() => s.stop())
@@ -126,4 +127,17 @@ test('a shop from before PINs keeps its people and their passwords', async () =>
     const c = old.client(), r = await c.post('/login', { username: 'owner', password: 'test-pass-1' })
     assert.equal(r.status, 200); assert.equal(r.data.has_pin, false); assert.equal(r.data.pin_drawer, true)
   } finally { await old.stop() }
+})
+test('a forgotten owner password is replaced from the server, and only an owner\'s', async () => {
+  const own = await startShop({ env: {} })
+  try {
+    const c = await own.cashier(), auth = authModule(own.db, {})
+    assert.deepEqual(await auth.owners(), ['owner'])
+    await assert.rejects(auth.resetOwner('cashier', 'new'), { code: 'not_found' })
+    await assert.rejects(auth.resetOwner('owner', ''), { code: 'short_password' })
+    await auth.resetOwner('Owner', 'new')
+    assert.equal((await own.owner.get('/me')).status, 401); assert.equal((await c.get('/me')).status, 200)
+    assert.equal((await own.client().post('/login', { username: 'owner', password: 'test-pass-1' })).status, 401)
+    assert.equal((await own.client().post('/login', { username: 'owner', password: 'new' })).status, 200)
+  } finally { await own.stop() }
 })

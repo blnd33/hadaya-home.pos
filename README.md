@@ -19,6 +19,7 @@ https://hadaya.coda-agency.net runs on the VPS behind nginx (files in `deploy/`)
 - **Backups** run every night at 03:30 and before each update, and are kept 14 days in `/var/backups/hadaya`. They are on the same server, so copy one elsewhere now and then.
 - `journalctl -u hadaya-update -n 50` shows what the last update did. `journalctl -u hadaya-pos -n 50` shows the shop's own messages.
 - Changes to the files in `deploy/` are not installed automatically; copy them to the server by hand.
+- Forgotten owner password: run `hadaya-password` on the server.
 - Restore a backup (replaces today's data): `systemctl stop hadaya-pos`, `zcat FILE | mysql hadaya_pos`, `systemctl start hadaya-pos`.
 
 ## Put it on another server

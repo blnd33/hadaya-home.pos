@@ -138,6 +138,14 @@ export function authModule(db, env) {
       fails.delete('pin' + req.user.id)
       return { ok: true }
     },
+    owners: async () => (await db.q("SELECT username FROM users WHERE role = 'admin' AND active = 1 ORDER BY id")).map(u => u.username),
+    /** For a forgotten owner password. Used only by scripts/reset-owner.js on the server itself, never by a page. */
+    async resetOwner(username, value) {
+      const u = await db.one("SELECT id FROM users WHERE username = ? AND role = 'admin' AND active = 1", [String(username).trim().toLowerCase()])
+      if (!u) throw new Refuse('not_found', 404)
+      await db.q('UPDATE users SET password_hash = ? WHERE id = ?', [await password(value), u.id])
+      for (const table of ['sessions', 'device_users']) await db.q(`DELETE FROM ${table} WHERE user_id = ?`, [u.id])
+    },
     /** Everyone, and if `sales` what each sold in the last 30 days. */
     async listUsers({ sales = true } = {}) {
       const rows = await db.q('SELECT u.*, COALESCE(s.n, 0) sales, COALESCE(s.total, 0) sold FROM users u LEFT JOIN (SELECT user_id, COUNT(*) n, SUM(total) total FROM sales WHERE created_at >= ? GROUP BY user_id) s ON s.user_id = u.id ORDER BY u.active DESC, u.id', [new Date(Date.now() - 30 * 86400e3)])
