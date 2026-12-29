@@ -58,6 +58,7 @@ export function Receipt({ sale, s, lang }) {
     {!!sale.cash && row(t('cash'), money(sale.tendered > sale.cash ? sale.tendered : sale.cash))}{!!change && row(t('change'), money(change))}{!!sale.card && row(t('card'), money(sale.card))}{!!sale.credit && row(t('credit'), money(sale.credit))}
     {sale.refunds?.length > 0 && row(t('refunded'), `−${money(sale.refunds.reduce((a, r) => a + r.total, 0))}`)}
     <div className="rfoot">{s.receipt_footer}</div>
+    <div className="rmaker" dir="ltr">Developed by Coda Agency<br />+964 750 730 8005</div>
   </div></div>
 }
 export const printReceipt = (sale, s, lang) => printNode(<Receipt sale={sale} s={s} lang={lang} />, receiptPaper(s.receipt_width).paper, null)
