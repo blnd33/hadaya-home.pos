@@ -59,6 +59,34 @@ export function authModule(db, env) {
     const u = await db.one('SELECT password_hash FROM users WHERE id = ?', [req.user.id])
     if (!await bcrypt.compare(String(req.body.current || ''), u.password_hash)) { failed(key); throw new Refuse('wrong_password') }
   }
+  /**
+   * Adds (id null) or changes a person. Only the owner can manage owners. Anyone else
+   * can only manage people who have no more access than they do, and never themselves.
+   */
+  async function save(actor, id, b) {
+    const role = oneOf(b.role, Object.keys(ROLES), 'role'), denied = () => new Refuse('not_allowed', 403)
+    const row = { name: text(b.name, 'name', { required: true, max: 80 }), username: text(b.username, 'username', { required: true, max: 50 }).toLowerCase(), role, active: b.active === undefined ? 1 : b.active ? 1 : 0 }
+    if (b.password || !id) row.password_hash = await password(b.password)
+    Object.assign(row, await pinFields(b))
+    return db.tx(async t => {
+      const old = id ? await t.one('SELECT * FROM users WHERE id = ? FOR UPDATE', [id]) : null
+      if (id && !old) throw new Refuse('not_found', 404)
+      const same = old && old.role === role
+      const list = Array.isArray(b.perms) ? cleanPerms(b.perms) : same ? permsOf(old) : cleanPerms(ROLES[role].perms)
+      row.perms = role === 'admin' || list.join() === cleanPerms(ROLES[role].perms).join() ? null : JSON.stringify(list)
+      row.max_discount = role === 'admin' ? 100 : b.max_discount === undefined ? same ? old.max_discount : ROLES[role].max_discount : int(b.max_discount, 'max_discount', { max: 100 })
+      if (actor.role !== 'admin') {
+        const can = makeCan(actor), within = u => u.role !== 'admin' && permsOf(u).every(x => can(x)) && u.max_discount <= actor.max_discount
+        if (id === actor.id || !within(row) || (old && !within(old))) throw denied()
+      }
+      if (!id) return { id: await t.insert('users', row) }
+      const admins = await t.q("SELECT id FROM users WHERE role = 'admin' AND active = 1 FOR UPDATE")
+      if ((role !== 'admin' || !row.active) && admins.length === 1 && admins[0].id === id) throw new Refuse('last_owner')
+      await t.q('UPDATE users SET ? WHERE id = ?', [row, id])
+      if (!row.active || row.password_hash) for (const table of ['sessions', 'device_users']) await t.q(`DELETE FROM ${table} WHERE user_id = ?`, [id])
+      return { id }
+    }).catch(e => { throw e.code === 'ER_DUP_ENTRY' ? new Refuse('username_taken') : e })
+  }
   return {
     async user(req) {
       const token = readCookie(req)
@@ -151,33 +179,11 @@ export function authModule(db, env) {
       const rows = await db.q('SELECT u.*, COALESCE(s.n, 0) sales, COALESCE(s.total, 0) sold FROM users u LEFT JOIN (SELECT user_id, COUNT(*) n, SUM(total) total FROM sales WHERE created_at >= ? GROUP BY user_id) s ON s.user_id = u.id ORDER BY u.active DESC, u.id', [new Date(Date.now() - 30 * 86400e3)])
       return rows.map(u => ({ ...pub(u), active: u.active, last_login: u.last_login, ...(sales && { sales: u.sales, sold: u.sold }) }))
     },
-    /**
-     * Adds (id null) or changes a person. Only the owner can manage owners. Anyone else
-     * can only manage people who have no more access than they do, and never themselves.
-     */
-    async saveUser(actor, id, b) {
-      const role = oneOf(b.role, Object.keys(ROLES), 'role'), denied = () => new Refuse('not_allowed', 403)
-      const row = { name: text(b.name, 'name', { required: true, max: 80 }), username: text(b.username, 'username', { required: true, max: 50 }).toLowerCase(), role, active: b.active === undefined ? 1 : b.active ? 1 : 0 }
-      if (b.password || !id) row.password_hash = await password(b.password)
-      Object.assign(row, await pinFields(b))
-      return db.tx(async t => {
-        const old = id ? await t.one('SELECT * FROM users WHERE id = ? FOR UPDATE', [id]) : null
-        if (id && !old) throw new Refuse('not_found', 404)
-        const same = old && old.role === role
-        const list = Array.isArray(b.perms) ? cleanPerms(b.perms) : same ? permsOf(old) : cleanPerms(ROLES[role].perms)
-        row.perms = role === 'admin' || list.join() === cleanPerms(ROLES[role].perms).join() ? null : JSON.stringify(list)
-        row.max_discount = role === 'admin' ? 100 : b.max_discount === undefined ? same ? old.max_discount : ROLES[role].max_discount : int(b.max_discount, 'max_discount', { max: 100 })
-        if (actor.role !== 'admin') {
-          const can = makeCan(actor), within = u => u.role !== 'admin' && permsOf(u).every(x => can(x)) && u.max_discount <= actor.max_discount
-          if (id === actor.id || !within(row) || (old && !within(old))) throw denied()
-        }
-        if (!id) return { id: await t.insert('users', row) }
-        const admins = await t.q("SELECT id FROM users WHERE role = 'admin' AND active = 1 FOR UPDATE")
-        if ((role !== 'admin' || !row.active) && admins.length === 1 && admins[0].id === id) throw new Refuse('last_owner')
-        await t.q('UPDATE users SET ? WHERE id = ?', [row, id])
-        if (!row.active || row.password_hash) for (const table of ['sessions', 'device_users']) await t.q(`DELETE FROM ${table} WHERE user_id = ?`, [id])
-        return { id }
-      }).catch(e => { throw e.code === 'ER_DUP_ENTRY' ? new Refuse('username_taken') : e })
+    async saveUser(req, res, id) {
+      const saved = await save(req.user, id, req.body)
+      // Whoever gives a PIN does it on the shop's device, so the name appears there straight away.
+      if (req.body.pin) await remember(req, res, saved.id)
+      return saved
     }
   }
 }

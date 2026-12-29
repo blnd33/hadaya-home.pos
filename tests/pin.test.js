@@ -141,3 +141,15 @@ test('a forgotten owner password is replaced from the server, and only an owner\
     assert.equal((await own.client().post('/login', { username: 'owner', password: 'new' })).status, 200)
   } finally { await own.stop() }
 })
+test('giving someone a PIN puts their name on that device only', async () => {
+  const boss = s.client(); await boss.post('/login', { username: 'owner', password: 'test-pass-1' })
+  const names = async c => (await c.get('/status')).data.people.map(p => p.name)
+  const made = await boss.post('/users', { name: 'Shown', username: 'shown', password: 'pw', pin: '1234', role: 'cashier' })
+  await boss.post('/users', { name: 'Later', username: 'later', password: 'pw', role: 'cashier' })
+  assert.deepEqual(await names(boss), ['Shown'])
+  const later = (await boss.get('/users')).data.find(u => u.username === 'later')
+  await boss.put(`/users/${later.id}`, { ...later, pin: '5678' })
+  assert.deepEqual(await names(boss), ['Later', 'Shown']); assert.deepEqual(await names(s.client()), [])
+  await boss.post('/logout')
+  assert.equal((await boss.post('/login/pin', { user_id: made.data.id, pin: '1234' })).status, 200)
+})

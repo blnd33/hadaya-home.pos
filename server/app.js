@@ -46,8 +46,8 @@ export function createApp(db, env = process.env) {
   api.put('/me/password', any, send(req => auth.changePassword(req)))
   api.put('/me/pin', any, send((req, res) => auth.changePin(req, res)))
   api.get('/users', need('users.view'), send(req => auth.listUsers({ sales: req.can('sales.all') })))
-  api.post('/users', need('users.add'), send(req => auth.saveUser(req.user, null, req.body)))
-  api.put('/users/:id', need('users.edit'), send(req => auth.saveUser(req.user, rid(req), req.body)))
+  api.post('/users', need('users.add'), send((req, res) => auth.saveUser(req, res, null)))
+  api.put('/users/:id', need('users.edit'), send((req, res) => auth.saveUser(req, res, rid(req))))
 
   const customers = () => db.q(`SELECT c.*, ${BALANCE_SQL} balance FROM customers c WHERE c.active = 1 ORDER BY c.name`)
   api.get('/catalog', any, send(async req => {

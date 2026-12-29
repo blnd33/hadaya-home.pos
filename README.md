@@ -29,7 +29,7 @@ The tables and products are created on the first start. The setup code is asked 
 
 ## Passwords and PINs
 - A password can be anything. A PIN (4 to 6 digits) is optional: set your own from the menu under your name, or a staff member's in Users.
-- A PIN works only on devices where that person has signed in with their password. Five wrong PINs there, and the password is needed again.
+- A PIN works on the device where it was set, and on devices where that person has signed in with their password. Five wrong PINs there, and the password is needed again.
 - People with a PIN are asked for it when opening or closing the drawer, unless that is switched off for them.
 
 ## Printers
