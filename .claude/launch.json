@@ -1,0 +1,4 @@
+{ "version": "0.0.1", "configurations": [
+  { "name": "practice", "runtimeExecutable": "node", "runtimeArgs": ["--env-file=.env.demo", "server/index.js"], "port": 4100 },
+  { "name": "shop", "runtimeExecutable": "node", "runtimeArgs": ["--env-file=.env", "server/index.js"], "port": 4000 }
+] }
