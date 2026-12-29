@@ -1,0 +1,27 @@
+/* Layer 1: raw values. Only layer 2 may use these. */
+:root {
+  --orange-500: #F15A29; --orange-600: #DB4817; --orange-700: #B93C10; --orange-900: #7A2809; --orange-100: #FDE6DC; --orange-50: #FEF3ED;
+  --ink-900: #1F2121; --ink-800: #2D2F2F; --ink-700: #3D4040; --ink-600: #54575A; --ink-300: #B9BAB4;
+  --cream-50: #FAF6EE; --cream-100: #F3ECDD; --cream-200: #E9DFCB; --cream-300: #D8CBB0; --stone-600: #66645C; --stone-400: #8A877B;
+  --green-700: #1E7046; --green-100: #DDF0E5; --blue-600: #2F6DB5; --blue-100: #E0EAF6; --red-700: #B3261E; --red-100: #FBE3E1;
+  --plum-700: #7B3F72; --plum-100: #F2E4F0; --teal-700: #1F6B70; --teal-100: #DCEEEF; --sand-700: #7A5A17; --sand-100: #F6EAC9;
+}
+/* Layer 2: what a value is for. */
+:root {
+  --ground: var(--cream-50); --panel: #fff; --sunken: var(--cream-100); --line: var(--cream-200); --line-strong: var(--cream-300); --control-line: var(--stone-400);
+  --text: var(--ink-800); --soft: var(--stone-600);
+  --brand: var(--orange-500); --brand-hover: var(--orange-600); --brand-text: var(--orange-700); --brand-tint: var(--orange-100);
+  --good: var(--green-700); --good-tint: var(--green-100); --warn: var(--orange-700); --warn-tint: var(--orange-100); --warn-ink: var(--orange-900); --bad: var(--red-700); --bad-tint: var(--red-100);
+  /* How people paid. The same three colours everywhere, always with their name beside them. */
+  --cash: var(--green-700); --cash-tint: var(--green-100); --card: var(--blue-600); --card-tint: var(--blue-100); --debt: var(--orange-500); --debt-tint: var(--orange-100);
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --r-sm: 8px; --r: 10px; --r-lg: 16px; --r-box: 18px;
+  --t-xs: .8125rem; --t-sm: .9rem; --t-md: 1rem; --t-lg: 1.125rem; --t-xl: 1.375rem; --t-2xl: 1.75rem; --t-hero: 2.75rem;
+  --lift: 0 1px 2px rgb(82 60 24 / .07), 0 10px 24px -18px rgb(82 60 24 / .35); --float: 0 18px 50px -12px rgb(45 38 24 / .38);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+/* Layer 3: one part of the app. */
+:root {
+  --side-w: 236px; --side-bg: var(--ink-800); --side-text: #D9D8D2; --side-soft: #A3A49E; --side-hover: var(--ink-700); --side-on-bg: var(--cream-50); --side-on-text: var(--ink-900);
+  --bar-h: 60px; --control-h: 44px; --box-line: 5px;
+}

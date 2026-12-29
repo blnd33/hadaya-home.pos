@@ -15,7 +15,7 @@ const js = async e => (await cdp('Runtime.evaluate', { expression: `(async()=>{$
 await cdp('Page.enable'); await cdp('Page.navigate', { url }); await nap(1500)
 await js(`await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:${JSON.stringify(user)},password:${JSON.stringify(pass)}})})`)
 await cdp('Page.navigate', { url: url + '/settings' }); await nap(1800)
-await js('window.print = () => {}')
+await js(`window.print = () => {}; [...document.querySelectorAll('.seg button')].find(b => b.innerText === 'الطباعة').click()`); await nap(300)
 for (const [name, text] of [['receipt', 'طباعة فاتورة تجريبية'], ['sticker', 'طباعة ملصق تجريبي']]) {
   await js(`[...document.querySelectorAll('button')].find(b => b.innerText.includes('${text}')).click()`); await nap(700)
   const { data } = await cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true })

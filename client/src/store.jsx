@@ -3,6 +3,7 @@ import { createStore, get as kget, set as kset, del as kdel, values } from 'idb-
 import { get, post } from './api.js'
 import { translator, errorText } from './i18n.js'
 import { createOutbox } from './outbox.js'
+import { makeCan } from '../../shared/permissions.js'
 
 const main = createStore('hadaya', 'main'), waiting = createStore('hadaya-outbox', 'sales')
 const Ctx = createContext(null)
@@ -24,24 +25,34 @@ export function AppProvider({ children }) {
   useEffect(() => { localStorage.lang = lang; document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr' }, [lang])
   const say = useCallback((text, bad = false) => setToast({ text, bad, id: Date.now() }), [])
   useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), toast.bad ? 6000 : 2600); return () => clearTimeout(h) }, [toast])
-  const fail = useCallback(e => { if (e.status === 401 && e.code === 'signed_out') setPhase('login'); if (!e.status) setOnline(false); say(errorText(e, lang), true) }, [lang, say])
+  // Goes up whenever the person signed in may have changed, so a late answer for the last one is dropped.
+  const era = useRef(0)
+  /** Back to the door, leaving nothing of this person's shop data on the device. */
+  const leave = useCallback(s => { era.current++; setRaw(null); setStatus(s); setPhase(s?.needsSetup ? 'setup' : 'login'); return kdel('catalog', main) }, [])
+  const fail = useCallback(e => { if (e.status === 401 && e.code === 'signed_out') leave({ needsSetup: false }); if (!e.status) setOnline(false); say(errorText(e, lang), true) }, [lang, say, leave])
 
   const refresh = useCallback(async () => {
+    const mine = era.current, late = () => mine !== era.current
     try {
-      await box.current.flush()
+      const me = await get('/me')
+      if (late()) return null
+      await box.current.flush(me.id)
       const list = await box.current.list(); setQueue(list)
       const c = await get('/catalog')
+      if (late()) return null
       setRaw(c); setOnline(true); setPhase('ready'); await kset('catalog', c, main)
       return c
     } catch (e) {
       setQueue(await box.current.list())
-      if (e.status === 401) { const s = await get('/status').catch(() => null); setStatus(s); setPhase(s?.needsSetup ? 'setup' : 'login'); return null }
-      setOnline(false)
+      if (e.status === 401) { const s = await get('/status').catch(() => null); if (!late()) await leave(s); return null }
       const saved = await kget('catalog', main)
+      if (late()) return null
+      setOnline(false)
       if (saved) { setRaw(r => r || saved); setPhase('ready') } else setPhase('login')
       return null
     }
-  }, [])
+  }, [leave])
+  const enter = useCallback(() => { era.current++; return refresh() }, [refresh])
   useEffect(() => {
     refresh()
     const again = () => { if (document.visibilityState === 'visible') refresh() }
@@ -59,7 +70,8 @@ export function AppProvider({ children }) {
     return { ...raw, products, byCode: new Map(products.map(p => [p.barcode, p])), byId: new Map(products.map(p => [p.id, p])) }
   }, [raw, queue])
 
-  const sellNow = useCallback(async sale => {
+  const sellNow = useCallback(async made => {
+    const sale = { ...made, user_id: raw.user.id, user_name: raw.user.name }
     await box.current.add(sale) // safe on this device first
     try {
       const saved = await post('/sales', sale)
@@ -67,28 +79,38 @@ export function AppProvider({ children }) {
       return { id: saved.id }
     } catch (e) {
       if (e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status)) { await kdel(sale.uuid, waiting); throw e }
-      setQueue(await box.current.list()); setOnline(false)
+      setQueue(await box.current.list())
+      if (e.status === 401) refresh(); else setOnline(false)
       return { id: null }
     }
-  }, [refresh])
+  }, [refresh, raw])
   const signOut = useCallback(async () => {
     if (queue.length && !confirm(t('sign_out_wait'))) return
     try { await post('/logout') } catch (e) { return fail(e) }
-    await kdel('catalog', main); setRaw(null); setStatus({ needsSetup: false }); setPhase('login')
-  }, [queue, t, fail])
+    await leave({ needsSetup: false })
+  }, [queue, t, fail, leave])
   const dropWaiting = useCallback(async id => { await kdel(id, waiting); setQueue(await box.current.list()) }, [])
 
   const nm = useCallback(o => (lang === 'en' && (o?.name_en || o?.shop_name_en)) || o?.name_ar || o?.shop_name_ar || '', [lang])
   const when = useCallback((d, time = true) => new Date(d).toLocaleString(lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { timeZone: 'Asia/Baghdad', day: 'numeric', month: 'short', year: 'numeric', ...(time && { hour: 'numeric', minute: '2-digit', hour12: true }) }), [lang])
   const iqd = useCallback(n => `${money(n)} ${lang === 'ar' ? 'د.ع' : 'IQD'}`, [lang])
-  const value = { lang, setLang, t, phase, status, catalog, online, queue, toast, say, fail, refresh, sellNow, signOut, dropWaiting, nm, when, iqd, user: catalog?.user, owner: catalog?.user?.role === 'admin', settings: catalog?.settings }
+  const can = useMemo(() => makeCan(catalog?.user), [catalog?.user])
+  const value = { lang, setLang, t, phase, status, catalog, online, queue, toast, say, fail, refresh, enter, sellNow, signOut, dropWaiting, nm, when, iqd, user: catalog?.user, can, settings: catalog?.settings }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-/** Loads a page's data, reloading when `url` changes. */
-export function useLoad(url) {
-  const [state, set] = useState({ data: null, error: null })
-  const load = useCallback(async () => { if (!url) return; try { set({ data: await get(url), error: null }) } catch (e) { set(s => ({ ...s, error: e })) } }, [url])
-  useEffect(() => { let live = true; set({ data: null, error: null }); if (url) get(url).then(data => live && set({ data, error: null }), error => live && set({ data: null, error })); return () => { live = false } }, [url])
-  return { ...state, reload: load }
+/**
+ * Loads a page's data, again when `url` changes. Only the newest answer counts. With `keep`, the old
+ * data stays on screen meanwhile; `stale` says the new data failed, so what is there is for another url.
+ */
+export function useLoad(url, { keep = false } = {}) {
+  const [s, set] = useState({ data: null, of: null, error: null, busy: true }), turn = useRef(0)
+  const load = useCallback(async () => {
+    if (!url) return
+    const mine = ++turn.current
+    try { const data = await get(url); if (mine === turn.current) set({ data, of: url, error: null, busy: false }) } catch (error) { if (mine === turn.current) set(x => ({ ...x, error, busy: false })) }
+  }, [url])
+  useEffect(() => { set(x => ({ ...x, error: null, busy: !!url })); load(); return () => { turn.current++ } }, [load])
+  const fits = s.of === url
+  return { data: keep || fits ? s.data : null, error: s.error, busy: s.busy, stale: !!s.error && !fits, reload: load }
 }

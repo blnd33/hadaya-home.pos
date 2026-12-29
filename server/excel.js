@@ -3,18 +3,19 @@ import { Refuse } from './check.js'
 const COLS = ['barcode', 'name_ar', 'name_en', 'category', 'price', 'cost', 'stock_qty', 'low_stock_threshold']
 const plain = v => v == null ? '' : typeof v === 'object' ? (v.result ?? v.text ?? v.richText?.map(t => t.text).join('') ?? '') : v
 
-export async function exportProducts(db) {
+export async function exportProducts(db, { cost = true } = {}) {
+  const cols = COLS.filter(c => cost || c !== 'cost')
   const rows = await db.q('SELECT p.*, COALESCE(c.name_ar, "") category FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.active = 1 ORDER BY p.id')
   const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Products')
-  ws.addRow(COLS)
-  for (const p of rows) ws.addRow([p.barcode, p.name_ar, p.name_en, p.category, p.price, p.cost, p.stock, p.low_stock])
+  ws.addRow(cols)
+  for (const p of rows) ws.addRow([p.barcode, p.name_ar, p.name_en, p.category, p.price, ...(cost ? [p.cost] : []), p.stock, p.low_stock])
   ws.getRow(1).font = { bold: true }
   ws.columns.forEach((c, i) => { c.width = i === 1 || i === 2 ? 42 : 18 })
   return Buffer.from(await wb.xlsx.writeBuffer())
 }
 
 /** Adds or updates products by barcode. Checks every row before changing anything. */
-export async function importProducts(db, buffer, userId) {
+export async function importProducts(db, buffer, userId, { cost = true } = {}) {
   const wb = new ExcelJS.Workbook()
   try { await wb.xlsx.load(buffer) } catch { throw new Refuse('bad_file') }
   const ws = wb.worksheets[0]
@@ -26,7 +27,7 @@ export async function importProducts(db, buffer, userId) {
     if (n === 1) return
     const get = k => head[k] ? plain(r.getCell(head[k]).value) : undefined
     const num = k => { const v = get(k); return v === undefined || v === '' ? undefined : Number(v) }
-    const row = { barcode: String(get('barcode')).trim(), name_ar: String(get('name_ar')).trim(), name_en: get('name_en') === undefined ? undefined : String(get('name_en')).trim(), category: String(get('category') ?? '').trim(), price: num('price'), cost: num('cost'), stock: num('stock_qty'), low_stock: num('low_stock_threshold') }
+    const row = { barcode: String(get('barcode')).trim(), name_ar: String(get('name_ar')).trim(), name_en: get('name_en') === undefined ? undefined : String(get('name_en')).trim(), category: String(get('category') ?? '').trim(), price: num('price'), cost: cost ? num('cost') : undefined, stock: num('stock_qty'), low_stock: num('low_stock_threshold') }
     if (!row.barcode && !row.name_ar) return
     // Nothing sells below 250 dinars; a price like 1.5 was typed in thousands.
     if (row.price > 0 && row.price < 10) row.price *= 1000

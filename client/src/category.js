@@ -1,0 +1,4 @@
+import { Utensils, UtensilsCrossed, Moon, Flower2, Sprout, Flame, BedDouble, Shirt, Frame, Clock, Gift, Armchair, Sofa, Image, Gem, Lamp, Package, ShoppingCart, Amphora, Layers, Table2, RectangleVertical, Feather, ScrollText } from 'lucide-react'
+// The shop's own category names, matched by a word in them.
+const ICONS = [['مطبخ', Utensils], ['معالق', UtensilsCrossed], ['رمضان', Moon], ['ورود', Flower2], ['مزهريات', Amphora], ['سندان', Sprout], ['شمعدان', Flame], ['لحاف', BedDouble], ['مخد', Feather], ['خاولي', Layers], ['علاقات', Shirt], ['مراي', RectangleVertical], ['قنفات', Sofa], ['عربانات', ShoppingCart], ['حيط', Frame], ['لوحات', Image], ['نايلون', ScrollText], ['ساعات', Clock], ['بوكسات', Gift], ['كرسي', Armchair], ['طبلات', Table2], ['كونسل', Table2], ['ديكور', Lamp], ['كسسوارات', Gem]]
+export const categoryIcon = name => ICONS.find(([word]) => name?.includes(word))?.[1] || Package

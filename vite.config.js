@@ -13,8 +13,10 @@ export default defineConfig({
     manifest: {
       id: '/', name: 'هدايا هوم | Hadaya Home', short_name: 'هدايا هوم', description: 'نظام مبيعات هدايا هوم',
       lang: 'ar', dir: 'rtl', start_url: '/', scope: '/', display: 'standalone', background_color: '#FAF6EE', theme_color: '#FAF6EE',
+      shortcuts: [{ name: 'البيع', url: '/sell' }, { name: 'لوحة التحكم', url: '/dashboard' }, { name: 'المنتجات', url: '/products' }],
       icons: [icon('/icon-192.png', '192x192'), icon('/icon-512.png', '512x512'), icon('/icon-maskable-512.png', '512x512', 'maskable')]
     },
-    workbox: { globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'], maximumFileSizeToCacheInBytes: 4e6, navigateFallbackDenylist: [/^\/api\//] }
+    // Set here because the plugin only does it for its default injectRegister. Without them a new version waits until every window is closed.
+    workbox: { skipWaiting: true, clientsClaim: true, globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'], maximumFileSizeToCacheInBytes: 4e6, navigateFallbackDenylist: [/^\/api\//] }
   })]
 })

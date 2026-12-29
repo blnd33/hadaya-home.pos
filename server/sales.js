@@ -1,7 +1,7 @@
 import { priceCart, refundAmount } from '../shared/cart.js'
 import { Refuse, int, text, uuid, oneOf } from './check.js'
 import { lockProducts, moveStock } from './stock.js'
-import { readSettings } from './settings.js'
+import { makeCan } from '../shared/permissions.js'
 
 export const openShift = (t, userId) => t.one('SELECT * FROM shifts WHERE user_id = ? AND closed_at IS NULL', [userId])
 
@@ -17,6 +17,8 @@ const brief = s => ({ id: s.id, uuid: s.uuid, total: s.total, flagged: s.flagged
  * Stock may go below zero, because the item has already left the shop.
  */
 export async function createSale(db, user, b) {
+  // A sale kept on a shared device waits for the person who made it.
+  if (b.user_id && Number(b.user_id) !== user.id) throw new Refuse('other_person', 401)
   const id = uuid(b.uuid)
   const again = () => db.one('SELECT * FROM sales WHERE uuid = ?', [id])
   const old = await again()
@@ -29,9 +31,12 @@ export async function createSale(db, user, b) {
   const pay = Object.fromEntries(['cash', 'card', 'credit'].map(k => [k, int(b.payments?.[k] ?? 0, 'payment')]))
   if (pay.cash + pay.card + pay.credit !== cart.total) throw new Refuse('payment_mismatch')
   if (pay.credit && !b.customer_id) throw new Refuse('customer_required')
+  const can = makeCan(user)
+  if (pay.credit && !can('sell.debt')) throw new Refuse('not_allowed', 403)
   const at = new Date(b.created_at || Date.now()), age = Date.now() - at
   const created_at = age > -300e3 && age < 30 * 86400e3 ? at : new Date()
-  const limit = (await readSettings(db)).cashier_max_discount
+  // A price lower than allowed is marked for review, never refused: offline sales have already left the shop.
+  const limit = can('sell.discount', 'sell.price') ? user.max_discount : 0
   try {
     return await db.tx(async t => {
       const products = await lockProducts(t, lines.map(l => l.product_id))
@@ -54,22 +59,24 @@ export async function createSale(db, user, b) {
   }
 }
 
-export async function getSale(db, id, showCost) {
+/** `own` limits someone to the receipts they made. */
+export async function getSale(db, id, { showCost, own } = {}) {
   const sale = await db.one('SELECT s.*, u.name cashier, c.name customer FROM sales s JOIN users u ON u.id = s.user_id LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = ?', [id])
-  if (!sale) throw new Refuse('not_found', 404)
+  if (!sale || (own && sale.user_id !== own)) throw new Refuse('not_found', 404)
   sale.items = await db.q('SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id', [id])
   if (!showCost) sale.items.forEach(i => { delete i.cost })
   sale.refunds = await db.q('SELECT r.*, u.name cashier FROM refunds r JOIN users u ON u.id = r.user_id WHERE sale_id = ? ORDER BY r.id', [id])
   return sale
 }
 
-export const listSales = (db, [a, z], q) => {
+export const listSales = (db, [a, z], q, own = null) => {
   const find = String(q || '').trim()
   const cols = `SELECT s.*, u.name cashier, c.name customer, (SELECT COALESCE(SUM(total), 0) FROM refunds WHERE sale_id = s.id) refunded,
     (SELECT SUM(qty) FROM sale_items WHERE sale_id = s.id) pieces
     FROM sales s JOIN users u ON u.id = s.user_id LEFT JOIN customers c ON c.id = s.customer_id`
-  if (/^\d+$/.test(find)) return db.q(`${cols} WHERE s.id = ?`, [Number(find)])
-  return db.q(`${cols} WHERE s.created_at >= ? AND s.created_at < ? AND (? = '' OR c.name LIKE ? OR u.name LIKE ?) ORDER BY s.id DESC LIMIT 1000`, [a, z, find, `%${find}%`, `%${find}%`])
+  const mine = own ? ' AND s.user_id = ' + Number(own) : ''
+  if (/^\d+$/.test(find)) return db.q(`${cols} WHERE s.id = ?${mine}`, [Number(find)])
+  return db.q(`${cols} WHERE s.created_at >= ? AND s.created_at < ? AND (? = '' OR c.name LIKE ? OR u.name LIKE ?)${mine} ORDER BY s.created_at DESC, s.id DESC LIMIT 1000`, [a, z, find, `%${find}%`, `%${find}%`])
 }
 
 export async function refundSale(db, user, saleId, b) {
@@ -77,7 +84,7 @@ export async function refundSale(db, user, saleId, b) {
   if (!Array.isArray(b.items) || !b.items.length) throw new Refuse('empty_list')
   return db.tx(async t => {
     const sale = await t.one('SELECT * FROM sales WHERE id = ? FOR UPDATE', [saleId])
-    if (!sale) throw new Refuse('not_found', 404)
+    if (!sale || (!makeCan(user)('sales.all') && sale.user_id !== user.id)) throw new Refuse('not_found', 404)
     const old = await t.one('SELECT id, total FROM refunds WHERE uuid = ?', [key])
     if (old) return old
     if (method === 'credit' && !sale.customer_id) throw new Refuse('customer_required')

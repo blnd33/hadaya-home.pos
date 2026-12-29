@@ -1,6 +1,23 @@
 import mysql from 'mysql2/promise'
 import { readFile } from 'node:fs/promises'
 import { importProducts } from './excel.js'
+import { ROLES } from '../shared/permissions.js'
+
+/** Brings a database from the first version up to date. Safe to run every time. */
+async function upgrade(db) {
+  const cols = (await db.q('SHOW COLUMNS FROM users')).map(c => c.Field)
+  if (cols.includes('perms')) return
+  await db.q('ALTER TABLE users MODIFY role VARCHAR(20) NOT NULL')
+  if (!cols.includes('max_discount')) await db.q('ALTER TABLE users ADD COLUMN max_discount INT NOT NULL DEFAULT 0')
+  if (!cols.includes('last_login')) await db.q('ALTER TABLE users ADD COLUMN last_login DATETIME NULL')
+  // The two old shop-wide cashier rules become each cashier's own permissions.
+  const old = Object.fromEntries((await db.q("SELECT k, v FROM settings WHERE k IN ('cashier_max_discount', 'cashier_refund')")).map(r => [r.k, JSON.parse(r.v)]))
+  await db.q("UPDATE users SET max_discount = IF(role = 'admin', 100, ?)", [old.cashier_max_discount ?? ROLES.cashier.max_discount])
+  // Filled under another name and renamed last: the final name means the upgrade finished.
+  if (!cols.includes('perms_new')) await db.q('ALTER TABLE users ADD COLUMN perms_new TEXT NULL')
+  if (old.cashier_refund) await db.q("UPDATE users SET perms_new = ? WHERE role = 'cashier'", [JSON.stringify([...ROLES.cashier.perms, 'sales.refund'])])
+  await db.q('ALTER TABLE users CHANGE perms_new perms TEXT NULL')
+}
 
 /** Opens the database, creates missing tables, and loads the shop's products the first time. */
 export async function createDb(conn, { seedFile = null } = {}) {
@@ -32,6 +49,7 @@ export async function createDb(conn, { seedFile = null } = {}) {
   }
   const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8')
   for (const stmt of schema.split(/;\s*\n/)) if (stmt.trim()) await db.q(stmt)
+  await upgrade(db)
   if (seedFile && !(await db.one('SELECT id FROM products LIMIT 1'))) await importProducts(db, await readFile(seedFile), null)
   return db
 }

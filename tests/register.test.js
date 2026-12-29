@@ -36,6 +36,13 @@ test('two sends at once send each sale once', async () => {
   await box.add(sale(1)); await Promise.all([box.flush(), box.flush()])
   assert.equal(n, 1)
 })
+test('only the sales of the person signed in are sent', async () => {
+  const kept = new Map(), sent = []
+  const box = createOutbox({ all: async () => [...kept.values()], put: async v => { kept.set(v.sale.uuid, v) }, remove: async k => { kept.delete(k) } }, async s => { sent.push(s.uuid) })
+  await box.add({ uuid: 'a', user_id: 1 }, 1); await box.add({ uuid: 'b', user_id: 2 }, 2)
+  await box.flush(2)
+  assert.deepEqual(sent, ['b']); assert.deepEqual([...kept.keys()], ['a'])
+})
 test('fast keys ending in Enter are a scan', () => {
   const b = createScanBuffer(); let t = 0, out = null
   for (const k of [...'2000000004', 'Enter']) out = b.feed({ key: k }, t += 8)

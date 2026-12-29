@@ -10,7 +10,7 @@ test('visitors who are not signed in see nothing', async () => {
   for (const u of ['/catalog', '/sales', '/reports?from=2026-01-01&to=2026-01-02', '/users', '/export/products.xlsx']) assert.equal((await s.client().get(u)).status, 401)
 })
 test('a cashier cannot reach owner pages or see costs', async () => {
-  for (const u of ['/reports?from=2026-01-01&to=2026-01-02', '/users', '/purchases', '/export/products.xlsx']) assert.equal((await c.get(u)).status, 403)
+  for (const u of ['/reports?from=2026-01-01&to=2026-01-02', '/users', '/purchases', '/dashboard', '/export/products.xlsx']) assert.equal((await c.get(u)).status, 403)
   const p = await s.product()
   assert.equal((await c.put(`/products/${p.id}`, { ...p, price: 1 })).status, 403)
   assert.equal('cost' in (await c.get('/catalog')).data.products[0], false)

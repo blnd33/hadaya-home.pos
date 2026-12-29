@@ -27,7 +27,7 @@ export async function startShop({ seedFile = null, env = {} } = {}) {
   const owner = client()
   await owner.post('/setup', { name: 'Owner', username: 'owner', password: 'test-pass-1', code: env.SETUP_CODE })
   return {
-    db, base, client, owner,
+    db, base, client, owner, conn: { ...conn, database: name },
     async cashier() {
       await owner.post('/users', { name: 'Cashier', username: 'cashier', password: 'test-pass-2', role: 'cashier' })
       const c = client(); await c.post('/login', { username: 'cashier', password: 'test-pass-2' }); return c
